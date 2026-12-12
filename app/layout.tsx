@@ -8,7 +8,7 @@ const deploymentHost = process.env.VERCEL_URL;
 export const metadata: Metadata = {
   metadataBase: new URL(deploymentHost ? `https://${deploymentHost}` : 'http://localhost:3000'),
   title: 'Janus — Screen your AI before it screens people',
-  description: 'An AI red team for any model that decides about people. Janus finds who can fake a yes and who gets shut out, with every number from a reproducible run.',
+  description: 'Janus is an AI red team for any model that decides about people: it finds what can be gamed and who gets shut out, with every number from a reproducible run.',
 };
 
 export default function Layout({ children }: Readonly<{ children: React.ReactNode }>) {

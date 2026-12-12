@@ -2,23 +2,32 @@
 
 import { useState } from 'react';
 import { Logo } from './marks';
+import { useCompact } from './use-compact';
+
+const links = [
+  ['how', 'How it works'],
+  ['proof', 'Crash tests'],
+  ['areas', 'Areas'],
+  ['who', "Who it's for"],
+  ['team', 'Team'],
+];
 
 export function Navigation() {
   const [open, setOpen] = useState(false);
-  return <header className="site-header">
-    <div className="container nav">
-      <Logo />
-      <button type="button" className="menu button outline" aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={open ? 'm5 5 14 14M19 5 5 19' : 'M3 6h18M3 12h18M3 18h18'}/></svg>
-        Menu
+  const compact = useCompact();
+  const close = () => setOpen(false);
+  const href = (id: string) => `#${compact ? `m-${id}` : id}`;
+
+  return <nav className="top" aria-label="Main">
+    <div className="wrap">
+      <Logo href="#intro" />
+      <div id="navigation" className={open ? 'links open' : 'links'} onKeyDown={(event) => { if (event.key === 'Escape') close(); }}>
+        {links.map(([id, label]) => <a href={href(id)} key={id} onClick={close}>{label}</a>)}
+      </div>
+      <button type="button" className="nav-toggle" aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}>
+        {open ? 'Close' : 'Menu'}
       </button>
-      <nav id="navigation" aria-label="Main navigation" className={open ? 'nav-links open' : 'nav-links'} onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}>
-        <a href="#how" onClick={() => setOpen(false)}>How it works</a>
-        <a href="#crash" onClick={() => setOpen(false)}>First crash test</a>
-        <a href="#areas" onClick={() => setOpen(false)}>Areas</a>
-        <a href="#team" onClick={() => setOpen(false)}>Team</a>
-        <a className="button dark-button" href="#start" onClick={() => setOpen(false)}>Request a crash test</a>
-      </nav>
+      <a className="btn w nav-cta" href={href('start')} onClick={close}>Request a crash test</a>
     </div>
-  </header>;
+  </nav>;
 }
