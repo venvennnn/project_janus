@@ -1,36 +1,30 @@
-export function Logo() {
-  return <a href="/" className="logo" aria-label="Janus home"><span className="logo-mark" aria-hidden="true" />Janus</a>;
-}
-
-export function Check() {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>;
-}
-
-export function Stamp({ pass = false, small = false }: { pass?: boolean; small?: boolean }) {
-  return <span className={`stamp ${pass ? 'pass' : 'fail'} ${small ? 'stamp-small' : ''}`}>{pass && <Check />}{pass ? 'PASSED' : 'FAIL'}</span>;
+export function Logo({ href }: { href?: string }) {
+  const content = <><i aria-hidden="true" />Janus</>;
+  if (!href) return <span className="logo">{content}</span>;
+  return <a className="logo" href={href}>{content}</a>;
 }
 
 export function FlagMY() {
-  const star = Array.from({ length: 28 }, (_, index) => {
-    const angle = index * Math.PI / 14;
-    const radius = index % 2 ? 2.8 : 5.6;
-    return `${18 + Math.cos(angle) * radius},${8 + Math.sin(angle) * radius}`;
-  }).join(' ');
-  return <svg className="flag" viewBox="0 0 32 16" role="img" aria-label="Malaysia">
-    <path fill="#fff" d="M0 0h32v16H0z"/>
-    {Array.from({ length: 7 }, (_, index) => <rect key={index} y={index * 16 / 7} width="32" height={8 / 7} fill="#CC0001" />)}
-    <path fill="#010066" d="M0 0h24v64H0z" transform="scale(1 .1785714)"/>
-    <circle cx="9" cy="6" r="4.7" fill="#FFCC00"/><circle cx="10.7" cy="5.6" r="4.2" fill="#010066"/>
-    <polygon points={star} fill="#FFCC00" transform="translate(4.2 .25) scale(.72)" />
+  return <svg className="flag" role="img" aria-label="Malaysia" width="30" height="15" viewBox="0 0 112 56">
+    {Array.from({ length: 14 }, (_, index) => <rect key={index} y={index * 4} width="112" height="4" fill={index % 2 ? '#fff' : '#CC0001'} />)}
+    <rect width="56" height="32" fill="#010066" />
+    <circle cx="22" cy="16" r="12" fill="#FFCC00" />
+    <circle cx="26" cy="16" r="10.2" fill="#010066" />
+    <polygon points="46.0,6.0 46.9,11.9 50.3,7.0 48.6,12.7 53.8,9.8 49.8,14.2 55.7,13.8 50.2,16.0 55.7,18.2 49.8,17.8 53.8,22.2 48.6,19.3 50.3,25.0 46.9,20.1 46.0,26.0 45.1,20.1 41.7,25.0 43.4,19.3 38.2,22.2 42.2,17.8 36.3,18.2 41.8,16.0 36.3,13.8 42.2,14.2 38.2,9.8 43.4,12.7 41.7,7.0 45.1,11.9" fill="#FFCC00" />
   </svg>;
 }
 
 export function FlagIN() {
-  return <svg className="flag" viewBox="0 0 30 20" role="img" aria-label="India">
-    <path fill="#FF9933" d="M0 0h30v20H0z"/><path fill="#fff" d="M0 6.667h30v6.666H0z"/><path fill="#138808" d="M0 13.333h30V20H0z"/>
-    <g stroke="#000080" strokeWidth=".32">
-      <circle cx="15" cy="10" r="2.85" fill="none"/>
-      {Array.from({ length: 24 }, (_, index) => <path key={index} transform={`rotate(${index * 15} 15 10)`} d="M15 10v-2.85"/>)}
+  return <svg className="flag" role="img" aria-label="India" width="23" height="15" viewBox="0 0 63 42">
+    <rect width="63" height="14" fill="#FF9933" />
+    <rect y="14" width="63" height="14" fill="#fff" />
+    <rect y="28" width="63" height="14" fill="#138808" />
+    <g transform="translate(31.5,21)" stroke="#000080" strokeWidth="0.5">
+      <circle r="6" fill="none" />
+      {Array.from({ length: 24 }, (_, index) => {
+        const angle = (index / 24) * Math.PI * 2;
+        return <line key={index} x1="0" y1="0" x2={Math.cos(angle) * 6} y2={Math.sin(angle) * 6} />;
+      })}
     </g>
   </svg>;
 }
