@@ -23,6 +23,7 @@ export function Navigation() {
       <Logo href="#intro" />
       <div id="navigation" className={open ? 'links open' : 'links'} onKeyDown={(event) => { if (event.key === 'Escape') close(); }}>
         {links.map(([id, label]) => <a href={href(id)} key={id} onClick={close}>{label}</a>)}
+        <a href="/app" onClick={close}>Crash-test your own data</a>
       </div>
       <button type="button" className="nav-toggle" aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}>
         {open ? 'Close' : 'Menu'}

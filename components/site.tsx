@@ -221,6 +221,7 @@ export function Site() {
                 <div style={{ position: 'absolute', left: 0, right: 0, top: 300, textAlign: 'center' }}>
                   <div style={{ fontSize: 110, letterSpacing: '-.055em', lineHeight: 0.98 }}>Is your model ready<br />to be <span style={{ color: '#FF4F93' }}>screened?</span></div>
                   <p style={{ fontSize: 24, color: '#9AA3B5', marginTop: 28 }}>We&apos;re taking design partners in lending, hiring, insurance and AI agents.</p>
+                  <a className="btn w" href="/app" style={{ display: 'inline-flex', marginTop: 22 }}>Crash-test your own data →</a>
                   <RequestForm />
                 </div>
               </div>
@@ -301,6 +302,7 @@ export function Site() {
         <section id="m-start" className="m-block m-cta">
           <h2>Is your model ready to be <span>screened?</span></h2>
           <p className="m-lead">We&apos;re taking design partners in lending, hiring, insurance and AI agents.</p>
+          <a className="btn w" href="/app">Crash-test your own data →</a>
           <RequestForm suffix="-m" />
         </section>
       </div>
