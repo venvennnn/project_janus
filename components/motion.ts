@@ -1,3 +1,4 @@
+import { palette, refreshPalette } from './theme';
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const seg = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
 const ease = (x: number) => 1 - Math.pow(1 - clamp(x), 3);
@@ -23,124 +24,134 @@ const fade = (node: HTMLElement | null, k: number, d = 14) => {
   node.style.transform = `translateY(${(1 - k) * d}px)`;
 };
 
-const LAYERS: [string, string, string][] = [
-  ['01', 'DECISION SYSTEM', '#8A93A6'],
-  ['02', 'POLICY', '#F2C14E'],
-  ['03', 'INVESTIGATOR AGENT', '#7C9CFF'],
-  ['04', 'TEST ENGINE', '#2DD4BF'],
-  ['05', 'VERDICT', '#FF4F93'],
+function layers(): [string, string, string][] {
+  return [
+  ['01', 'DECISION SYSTEM', palette().mute],
+  ['02', 'POLICY', palette().amber],
+  ['03', 'INVESTIGATOR AGENT', palette().blue],
+  ['04', 'TEST ENGINE', palette().teal],
+  ['05', 'VERDICT', palette().pink],
 ];
+}
 
-const PLATE_ART = [
-  `<svg width="600" height="380" style="position:absolute;inset:0"><rect x="230" y="120" width="140" height="140" rx="18" fill="#0F131C" stroke="#3A4560"/>${[0, 1, 2, 3, 4].map((i) => `<line x1="80" y1="${110 + i * 40}" x2="230" y2="${150 + i * 20}" stroke="#2A3346" stroke-width="2"/>`).join('')}<line x1="370" y1="190" x2="520" y2="190" stroke="#3A4560" stroke-width="2"/><circle cx="530" cy="190" r="10" fill="none" stroke="#8A93A6" stroke-width="2"/></svg>`,
-  `<svg width="600" height="380" style="position:absolute;inset:0">${['#F2C14E', '#2DD4BF', '#4E5668'].map((c, i) => `<rect x="${70 + i * 160}" y="110" width="140" height="200" rx="14" fill="none" stroke="${c}" stroke-dasharray="6 6" opacity=".8"/>`).join('')}</svg>`,
-  `<svg width="600" height="380" style="position:absolute;inset:0"><circle cx="300" cy="200" r="110" fill="none" stroke="#7C9CFF" stroke-width="2" stroke-dasharray="4 8"/>${[0, 1, 2, 3].map((i) => {
+function plateArt() {
+  return [
+  `<svg width="600" height="380" style="position:absolute;inset:0"><rect x="230" y="120" width="140" height="140" rx="18" fill="${palette().surfaceC}" stroke="${palette().line3}"/>${[0, 1, 2, 3, 4].map((i) => `<line x1="80" y1="${110 + i * 40}" x2="230" y2="${150 + i * 20}" stroke="${palette().line2}" stroke-width="2"/>`).join('')}<line x1="370" y1="190" x2="520" y2="190" stroke="${palette().line3}" stroke-width="2"/><circle cx="530" cy="190" r="10" fill="none" stroke="${palette().mute}" stroke-width="2"/></svg>`,
+  `<svg width="600" height="380" style="position:absolute;inset:0">${[palette().amber, palette().teal, palette().faint].map((c, i) => `<rect x="${70 + i * 160}" y="110" width="140" height="200" rx="14" fill="none" stroke="${c}" stroke-dasharray="6 6" opacity=".8"/>`).join('')}</svg>`,
+  `<svg width="600" height="380" style="position:absolute;inset:0"><circle cx="300" cy="200" r="110" fill="none" stroke="${palette().blue}" stroke-width="2" stroke-dasharray="4 8"/>${[0, 1, 2, 3].map((i) => {
     const a = (i * Math.PI) / 2;
-    return `<circle cx="${300 + Math.cos(a) * 110}" cy="${200 + Math.sin(a) * 110}" r="12" fill="#0F131C" stroke="#7C9CFF" stroke-width="2"/>`;
-  }).join('')}<circle cx="300" cy="200" r="26" fill="rgba(124,156,255,.25)"/></svg>`,
-  `<svg width="600" height="380" style="position:absolute;inset:0">${[...Array(60)].map((_, i) => `<rect class="ec" x="${80 + (i % 12) * 38}" y="${100 + Math.floor(i / 12) * 44}" width="28" height="30" rx="5" fill="#13202A"/>`).join('')}</svg>`,
-  `<svg width="600" height="380" style="position:absolute;inset:0">${[0, 1, 2, 3].map((i) => `<rect x="80" y="${105 + i * 60}" width="440" height="40" rx="10" fill="none" stroke="#2A3346"/><circle cx="104" cy="${125 + i * 60}" r="8" fill="${i === 1 ? '#FF4F93' : '#2DD4BF'}"/>`).join('')}</svg>`,
+    return `<circle cx="${300 + Math.cos(a) * 110}" cy="${200 + Math.sin(a) * 110}" r="12" fill="${palette().surfaceC}" stroke="${palette().blue}" stroke-width="2"/>`;
+  }).join('')}<circle cx="300" cy="200" r="26" fill="rgba(${palette().blueRgb},.25)"/></svg>`,
+  `<svg width="600" height="380" style="position:absolute;inset:0">${[...Array(60)].map((_, i) => `<rect class="ec" x="${80 + (i % 12) * 38}" y="${100 + Math.floor(i / 12) * 44}" width="28" height="30" rx="5" fill="${palette().cell}"/>`).join('')}</svg>`,
+  `<svg width="600" height="380" style="position:absolute;inset:0">${[0, 1, 2, 3].map((i) => `<rect x="80" y="${105 + i * 60}" width="440" height="40" rx="10" fill="none" stroke="${palette().line2}"/><circle cx="104" cy="${125 + i * 60}" r="8" fill="${i === 1 ? palette().pink : palette().teal}"/>`).join('')}</svg>`,
 ];
+}
 
 type Phase = [number, number, number, string, string, string, string];
 
-const PHASES: Phase[] = [
+function phases(): Phase[] {
+  return [
   [0, 3.5, -1, '', '', '', ''],
   [3.5, 7.5, 0, '01 · DECISION SYSTEM', 'Plug in any model.', 'Scorecards, ML models, rules engines or an LLM agent. Janus only needs inputs in and decisions out: no access to weights, no real customer data.',
-    `<svg width="680" height="440" viewBox="0 0 680 440">${[['Tabular model', 110, '#8A93A6'], ['Rules engine', 220, '#8A93A6'], ['LLM agent', 330, '#7C9CFF']].map((s, i) => `<g id="src${i}"><rect x="40" y="${Number(s[1]) - 34}" width="200" height="68" rx="14" fill="#0E121A" stroke="#2A3346"/><text x="140" y="${Number(s[1]) + 6}" fill="${s[2]}" font-family="Geist Mono, ui-monospace, monospace" font-size="16" text-anchor="middle">${s[0]}</text><path d="M240 ${s[1]} C 320 ${s[1]}, 320 220, 380 220" fill="none" stroke="#2A3346" stroke-width="2"/></g>`).join('')}
-    <rect x="380" y="150" width="140" height="140" rx="20" fill="#0E121A" stroke="#8A93A6" stroke-width="1.5"/><text x="450" y="216" fill="#fff" font-family="Geist Mono, ui-monospace, monospace" font-size="14" text-anchor="middle">BLACK BOX</text><text x="450" y="238" fill="#8A93A6" font-family="Geist Mono, ui-monospace, monospace" font-size="12" text-anchor="middle">inputs → decision</text>
-    <path d="M520 220 L600 220" stroke="#8A93A6" stroke-width="2"/><g id="outs"></g>${[0, 1, 2, 3, 4, 5].map(() => '<circle class="inp" r="5" fill="#2DD4BF"/>').join('')}</svg>`],
+    `<svg width="680" height="440" viewBox="0 0 680 440">${[['Tabular model', 110, palette().mute], ['Rules engine', 220, palette().mute], ['LLM agent', 330, palette().blue]].map((s, i) => `<g id="src${i}"><rect x="40" y="${Number(s[1]) - 34}" width="200" height="68" rx="14" fill="${palette().surface}" stroke="${palette().line2}"/><text x="140" y="${Number(s[1]) + 6}" fill="${s[2]}" font-family="Geist Mono, ui-monospace, monospace" font-size="16" text-anchor="middle">${s[0]}</text><path d="M240 ${s[1]} C 320 ${s[1]}, 320 220, 380 220" fill="none" stroke="${palette().line2}" stroke-width="2"/></g>`).join('')}
+    <rect x="380" y="150" width="140" height="140" rx="20" fill="${palette().surface}" stroke="${palette().mute}" stroke-width="1.5"/><text x="450" y="216" fill="${palette().text}" font-family="Geist Mono, ui-monospace, monospace" font-size="14" text-anchor="middle">BLACK BOX</text><text x="450" y="238" fill="${palette().mute}" font-family="Geist Mono, ui-monospace, monospace" font-size="12" text-anchor="middle">inputs → decision</text>
+    <path d="M520 220 L600 220" stroke="${palette().mute}" stroke-width="2"/><g id="outs"></g>${[0, 1, 2, 3, 4, 5].map(() => `<circle class="inp" r="5" fill="${palette().teal}"/>`).join('')}</svg>`],
   [7.5, 11.5, 1, '02 · POLICY', 'Decide what can move.', 'Every input is sorted: things a person could realistically change, group traits that must not change the answer, and traits that are never touched.',
     '<div id="bins" style="position:absolute;inset:0"></div>'],
   [11.5, 15, 2, '03 · INVESTIGATOR AGENT', 'An agent plans the attack.', 'Like a determined applicant, it proposes realistic moves, each with a cost and effort, then refines its plan from what the engine observes. It never produces a number.',
-    `<svg width="680" height="440" viewBox="0 0 680 440"><circle cx="230" cy="220" r="140" fill="none" stroke="#1E2533" stroke-width="2"/><circle id="lpA" cx="230" cy="220" r="140" fill="none" stroke="#7C9CFF" stroke-width="3" stroke-dasharray="880" stroke-dashoffset="880" transform="rotate(-90 230 220)"/>
+    `<svg width="680" height="440" viewBox="0 0 680 440"><circle cx="230" cy="220" r="140" fill="none" stroke="${palette().lineB}" stroke-width="2"/><circle id="lpA" cx="230" cy="220" r="140" fill="none" stroke="${palette().blue}" stroke-width="3" stroke-dasharray="880" stroke-dashoffset="880" transform="rotate(-90 230 220)"/>
     ${['PLAN', 'PROBE', 'OBSERVE', 'REFINE'].map((label, i) => {
       const a = -Math.PI / 2 + (i * Math.PI) / 2;
       const x = 230 + Math.cos(a) * 140;
       const y = 220 + Math.sin(a) * 140;
-      return `<g id="ln${i}"><rect x="${x - 58}" y="${y - 18}" width="116" height="36" rx="10" fill="#0B0F16" stroke="#2A3346" stroke-width="1.5"/><text x="${x}" y="${y + 5}" fill="#8A93A6" font-family="Geist Mono, ui-monospace, monospace" font-size="13" letter-spacing="2" text-anchor="middle">${label}</text></g>`;
+      return `<g id="ln${i}"><rect x="${x - 58}" y="${y - 18}" width="116" height="36" rx="10" fill="${palette().surfaceD}" stroke="${palette().line2}" stroke-width="1.5"/><text x="${x}" y="${y + 5}" fill="${palette().mute}" font-family="Geist Mono, ui-monospace, monospace" font-size="13" letter-spacing="2" text-anchor="middle">${label}</text></g>`;
     }).join('')}
-    <text x="230" y="226" fill="#7C9CFF" font-size="34" text-anchor="middle">✦</text>
-    ${['raise a self-reported field', 'reword a free-text answer', 'swap a name or postcode', 'pay a balance down first'].map((move, i) => `<g id="mv${i}"><rect x="420" y="${90 + i * 72}" width="240" height="52" rx="12" fill="#0E121A" stroke="#2A3346"/><text x="436" y="${121 + i * 72}" fill="#C9CFDA" font-family="Geist, Inter, sans-serif" font-size="15">${move}</text></g>`).join('')}</svg>`],
+    <text x="230" y="226" fill="${palette().blue}" font-size="34" text-anchor="middle">✦</text>
+    ${['raise a self-reported field', 'reword a free-text answer', 'swap a name or postcode', 'pay a balance down first'].map((move, i) => `<g id="mv${i}"><rect x="420" y="${90 + i * 72}" width="240" height="52" rx="12" fill="${palette().surface}" stroke="${palette().line2}"/><text x="436" y="${121 + i * 72}" fill="${palette().text2}" font-family="Geist, Inter, sans-serif" font-size="15">${move}</text></g>`).join('')}</svg>`],
   [15, 24, 3, '04 · TEST ENGINE', 'Then the engine counts.', 'Deterministic, seeded statistics. The same inputs give the same numbers every time.',
     '<div id="meth" style="position:absolute;inset:0"></div>'],
   [24, 27.5, 4, '05 · VERDICT', 'A verdict you can rerun.', 'Pass or fail per test, with uncertainty, the evidence behind it, and the fix: which inputs to verify, and where people are shut out.',
     '<div id="rep" style="position:absolute;inset:28px"></div>'],
   [27.5, 30, -2, '', '', '', ''],
 ];
+}
 
 const FEATURES: [string, number][] = [
   ['self-reported income', 0], ['CV wording', 0], ['claim description', 0], ['balance paid down', 0],
   ['postcode', 1], ['name', 1], ['pay type', 1], ['age', 2], ['gender', 2], ['disability', 2],
 ];
-const BINS: [string, string, string][] = [
-  ['CAN CHANGE', 'test if it can be gamed', '#F2C14E'],
-  ['GROUP TRAIT', 'must not change the answer', '#2DD4BF'],
-  ['NEVER TOUCHED', 'protected', '#6B7385'],
+function bins(): [string, string, string][] {
+  return [
+  ['CAN CHANGE', 'test if it can be gamed', palette().amber],
+  ['GROUP TRAIT', 'must not change the answer', palette().teal],
+  ['NEVER TOUCHED', 'protected', palette().dim],
 ];
+}
 const METHODS = [
   ['Counterfactual search', 'Find the cheapest realistic change that flips the decision. If a fake change is cheap, the model can be gamed.'],
   ['Invariance tests', 'Twin profiles that differ only in a name, postcode or wording. A fair model gives both the same answer.'],
   ['Group fairness & calibration', 'Approval rates, error rates and calibration compared across groups, against how people actually repay or perform.'],
   ['Bootstrap confidence', 'Resample thousands of times for confidence intervals, so a finding is a signal, not noise.'],
 ];
-const REPORT: [string, string, string, number][] = [
-  ['Can it be gamed?', 'FAIL', '#FF4F93', 0.62],
-  ['Same answer for twin profiles?', 'PASS', '#2DD4BF', 0.18],
-  ['Equal approval across groups?', 'FAIL', '#FF4F93', 0.48],
-  ['Calibrated for every group?', 'PASS', '#2DD4BF', 0.22],
+function report(): [string, string, string, number][] {
+  return [
+  ['Can it be gamed?', 'FAIL', palette().pink, 0.62],
+  ['Same answer for twin profiles?', 'PASS', palette().teal, 0.18],
+  ['Equal approval across groups?', 'FAIL', palette().pink, 0.48],
+  ['Calibrated for every group?', 'PASS', palette().teal, 0.22],
 ];
+}
 
 function methodSvg(method: number, k: number) {
   let svg = '';
   if (method === 0) {
-    svg += '<rect x="60" y="20" width="560" height="250" rx="10" fill="#0B0F16" stroke="#1C2230"/>';
+    svg += `<rect x="60" y="20" width="560" height="250" rx="10" fill="${palette().surfaceD}" stroke="${palette().lineC}"/>`;
     let boundary = 'M60 20';
     for (let x = 0; x <= 56; x += 1) {
       const X = 60 + x * 10;
       const Y = 60 + x * 3 + 18 * Math.sin(x / 6);
       boundary += `${x ? ' L' : 'M'}${X} ${Y.toFixed(1)}`;
     }
-    svg += `<path d="${boundary} L620 20 L60 20Z" fill="rgba(45,212,191,.10)"/><path d="${boundary}" fill="none" stroke="#2DD4BF" stroke-width="2" stroke-dasharray="6 6"/>`;
-    svg += '<text x="600" y="44" text-anchor="end" fill="#2DD4BF" font-family="Geist Mono, ui-monospace, monospace" font-size="12" letter-spacing="2">APPROVED</text><text x="80" y="256" fill="#FF4F93" font-family="Geist Mono, ui-monospace, monospace" font-size="12" letter-spacing="2">REJECTED</text>';
+    svg += `<path d="${boundary} L620 20 L60 20Z" fill="rgba(${palette().tealRgb},.10)"/><path d="${boundary}" fill="none" stroke="${palette().teal}" stroke-width="2" stroke-dasharray="6 6"/>`;
+    svg += `<text x="600" y="44" text-anchor="end" fill="${palette().teal}" font-family="Geist Mono, ui-monospace, monospace" font-size="12" letter-spacing="2">APPROVED</text><text x="80" y="256" fill="${palette().pink}" font-family="Geist Mono, ui-monospace, monospace" font-size="12" letter-spacing="2">REJECTED</text>`;
     for (let i = 0; i < 10; i += 1) {
       const angle = i * 0.62;
       const radius = 60 + i * 9;
       const x = 200 + Math.cos(angle) * radius;
       const y = 210 - Math.abs(Math.sin(angle)) * radius * 0.8;
-      if (k > i * 0.06) svg += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="5" fill="none" stroke="#4E5668"/>`;
+      if (k > i * 0.06) svg += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="5" fill="none" stroke="${palette().faint}"/>`;
     }
     const progress = ease2(seg(k, 0.45, 0.9));
     const x0 = 180;
     const y0 = 215;
     const x = lerp(x0, 360, progress);
     const y = lerp(y0, 95, progress);
-    svg += `<path d="M${x0} ${y0} L${x} ${y}" stroke="#F2C14E" stroke-width="3" stroke-dasharray="4 6"/><circle cx="${x0}" cy="${y0}" r="8" fill="#FF4F93"/><circle cx="${x}" cy="${y}" r="11" fill="none" stroke="#fff" stroke-width="2"/>`;
-    if (progress > 0.98) svg += `<text x="${x + 18}" y="${y - 8}" fill="#F2C14E" font-family="Geist Mono, ui-monospace, monospace" font-size="14">cheapest flip</text>`;
+    svg += `<path d="M${x0} ${y0} L${x} ${y}" stroke="${palette().amber}" stroke-width="3" stroke-dasharray="4 6"/><circle cx="${x0}" cy="${y0}" r="8" fill="${palette().pink}"/><circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${palette().text}" stroke-width="2"/>`;
+    if (progress > 0.98) svg += `<text x="${x + 18}" y="${y - 8}" fill="${palette().amber}" font-family="Geist Mono, ui-monospace, monospace" font-size="14">cheapest flip</text>`;
   }
   if (method === 1) {
     [['A', 'Name: Aisha'], ['B', 'Name: Adam']].forEach((profile, i) => {
       const X = 70 + i * 290;
-      svg += `<rect x="${X}" y="30" width="250" height="170" rx="14" fill="#0E121A" stroke="#2A3346"/><text x="${X + 20}" y="62" fill="#8A93A6" font-family="Geist Mono, ui-monospace, monospace" font-size="13" letter-spacing="2">PROFILE ${profile[0]}</text>`;
+      svg += `<rect x="${X}" y="30" width="250" height="170" rx="14" fill="${palette().surface}" stroke="${palette().line2}"/><text x="${X + 20}" y="62" fill="${palette().mute}" font-family="Geist Mono, ui-monospace, monospace" font-size="13" letter-spacing="2">PROFILE ${profile[0]}</text>`;
       ['same experience', 'same income', 'same history'].forEach((line, j) => {
-        svg += `<text x="${X + 20}" y="${96 + j * 26}" fill="#C9CFDA" font-family="Geist, Inter, sans-serif" font-size="15">${line}</text>`;
+        svg += `<text x="${X + 20}" y="${96 + j * 26}" fill="${palette().text2}" font-family="Geist, Inter, sans-serif" font-size="15">${line}</text>`;
       });
-      svg += `<text x="${X + 20}" y="180" fill="#F2C14E" font-family="Geist Mono, ui-monospace, monospace" font-size="14">${profile[1]}</text>`;
+      svg += `<text x="${X + 20}" y="180" fill="${palette().amber}" font-family="Geist Mono, ui-monospace, monospace" font-size="14">${profile[1]}</text>`;
       const shown = seg(k, 0.35 + i * 0.12, 0.5 + i * 0.12);
       if (shown > 0) {
         const ok = i === 0;
-        svg += `<rect x="${X + 40}" y="220" width="170" height="40" rx="10" fill="none" stroke="${ok ? '#2DD4BF' : '#FF4F93'}" stroke-width="2" opacity="${shown}"/><text x="${X + 125}" y="246" text-anchor="middle" fill="${ok ? '#2DD4BF' : '#FF4F93'}" font-family="Geist Mono, ui-monospace, monospace" font-size="15" opacity="${shown}">${ok ? 'APPROVED' : 'REJECTED'}</text>`;
+        svg += `<rect x="${X + 40}" y="220" width="170" height="40" rx="10" fill="none" stroke="${ok ? palette().teal : palette().pink}" stroke-width="2" opacity="${shown}"/><text x="${X + 125}" y="246" text-anchor="middle" fill="${ok ? palette().teal : palette().pink}" font-family="Geist Mono, ui-monospace, monospace" font-size="15" opacity="${shown}">${ok ? 'APPROVED' : 'REJECTED'}</text>`;
       }
     });
-    if (k > 0.7) svg += `<text x="340" y="290" text-anchor="middle" fill="#FF4F93" font-family="Geist Mono, ui-monospace, monospace" font-size="14" opacity="${seg(k, 0.7, 0.8)}">✕ answer changed with the name only (illustration)</text>`;
+    if (k > 0.7) svg += `<text x="340" y="290" text-anchor="middle" fill="${palette().pink}" font-family="Geist Mono, ui-monospace, monospace" font-size="14" opacity="${seg(k, 0.7, 0.8)}">✕ answer changed with the name only (illustration)</text>`;
   }
   if (method === 2) {
-    [['Group 1', 0.62, '#2DD4BF'], ['Group 2', 0.28, '#FF4F93']].forEach((group, i) => {
+    [['Group 1', 0.62, palette().teal], ['Group 2', 0.28, palette().pink]].forEach((group, i) => {
       const height = 200 * Number(group[1]) * ease2(seg(k, 0.1 + i * 0.1, 0.5 + i * 0.1));
-      svg += `<rect x="${90 + i * 110}" y="${240 - height}" width="70" height="${height}" rx="8" fill="${group[2]}"/><text x="${125 + i * 110}" y="268" text-anchor="middle" fill="#8A93A6" font-family="Geist Mono, ui-monospace, monospace" font-size="12">${group[0]}</text>`;
+      svg += `<rect x="${90 + i * 110}" y="${240 - height}" width="70" height="${height}" rx="8" fill="${group[2]}"/><text x="${125 + i * 110}" y="268" text-anchor="middle" fill="${palette().mute}" font-family="Geist Mono, ui-monospace, monospace" font-size="12">${group[0]}</text>`;
     });
-    svg += '<text x="90" y="30" fill="#8A93A6" font-family="Geist Mono, ui-monospace, monospace" font-size="12" letter-spacing="2">APPROVAL RATE</text><text x="380" y="30" fill="#8A93A6" font-family="Geist Mono, ui-monospace, monospace" font-size="12" letter-spacing="2">CALIBRATION</text>';
-    svg += '<rect x="380" y="44" width="240" height="200" fill="none" stroke="#1C2230"/><line x1="380" y1="244" x2="620" y2="44" stroke="#3A4560" stroke-dasharray="4 6"/>';
+    svg += `<text x="90" y="30" fill="${palette().mute}" font-family="Geist Mono, ui-monospace, monospace" font-size="12" letter-spacing="2">APPROVAL RATE</text><text x="380" y="30" fill="${palette().mute}" font-family="Geist Mono, ui-monospace, monospace" font-size="12" letter-spacing="2">CALIBRATION</text>`;
+    svg += `<rect x="380" y="44" width="240" height="200" fill="none" stroke="${palette().lineC}"/><line x1="380" y1="244" x2="620" y2="44" stroke="${palette().line3}" stroke-dasharray="4 6"/>`;
     const drawn = ease2(seg(k, 0.4, 0.85));
     const points = (shift: (u: number) => number) => [...Array(9)].map((_, j) => {
       const u = j / 8;
@@ -150,21 +161,21 @@ function methodSvg(method: number, k: number) {
       const count = Math.max(2, Math.round(series.length * drawn));
       return `<polyline points="${series.slice(0, count).map((point) => point.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="3"/>`;
     };
-    svg += draw(points((u) => 0.02 * Math.sin(u * 6)), '#2DD4BF') + draw(points((u) => -0.16 * Math.sin(u * Math.PI)), '#FF4F93');
+    svg += draw(points((u) => 0.02 * Math.sin(u * 6)), palette().teal) + draw(points((u) => -0.16 * Math.sin(u * Math.PI)), palette().pink);
   }
   if (method === 3) {
-    svg += '<line x1="60" y1="250" x2="620" y2="250" stroke="#2A3346"/>';
+    svg += `<line x1="60" y1="250" x2="620" y2="250" stroke="${palette().line2}"/>`;
     const shown = Math.round(42 * ease2(seg(k, 0.05, 0.7)));
     for (let i = 0; i < 42; i += 1) {
       const u = i / 41;
       const height = 190 * Math.exp(-Math.pow((u - 0.55) / 0.16, 2) / 2);
-      if (i < shown) svg += `<rect x="${70 + i * 13}" y="${250 - height}" width="10" height="${height}" rx="2" fill="#2DD4BF" opacity=".8"/>`;
+      if (i < shown) svg += `<rect x="${70 + i * 13}" y="${250 - height}" width="10" height="${height}" rx="2" fill="${palette().teal}" opacity=".8"/>`;
     }
     const interval = seg(k, 0.7, 0.85);
     if (interval > 0) {
-      svg += `<line x1="${70 + 0.3 * 41 * 13}" y1="40" x2="${70 + 0.3 * 41 * 13}" y2="255" stroke="#F2C14E" stroke-width="2" opacity="${interval}"/><line x1="${70 + 0.8 * 41 * 13}" y1="40" x2="${70 + 0.8 * 41 * 13}" y2="255" stroke="#F2C14E" stroke-width="2" opacity="${interval}"/><text x="${70 + 0.55 * 41 * 13}" y="34" text-anchor="middle" fill="#F2C14E" font-family="Geist Mono, ui-monospace, monospace" font-size="14" opacity="${interval}">95% interval</text>`;
+      svg += `<line x1="${70 + 0.3 * 41 * 13}" y1="40" x2="${70 + 0.3 * 41 * 13}" y2="255" stroke="${palette().amber}" stroke-width="2" opacity="${interval}"/><line x1="${70 + 0.8 * 41 * 13}" y1="40" x2="${70 + 0.8 * 41 * 13}" y2="255" stroke="${palette().amber}" stroke-width="2" opacity="${interval}"/><text x="${70 + 0.55 * 41 * 13}" y="34" text-anchor="middle" fill="${palette().amber}" font-family="Geist Mono, ui-monospace, monospace" font-size="14" opacity="${interval}">95% interval</text>`;
     }
-    svg += '<text x="620" y="276" text-anchor="end" fill="#6B7385" font-family="Geist Mono, ui-monospace, monospace" font-size="12">resampled runs · fixed seed</text>';
+    svg += `<text x="620" y="276" text-anchor="end" fill="${palette().dim}" font-family="Geist Mono, ui-monospace, monospace" font-size="12">resampled runs · fixed seed</text>`;
   }
   return svg;
 }
@@ -172,18 +183,18 @@ function methodSvg(method: number, k: number) {
 function buildEngine() {
   const stack = $('stack');
   stack.replaceChildren();
-  LAYERS.forEach((layer, index) => {
+  layers().forEach((layer, index) => {
     const plate = document.createElement('div');
     plate.className = 'plate';
     plate.id = `pl${index}`;
-    plate.innerHTML = `${PLATE_ART[index]}<div class="plabel mono"><span style="color:${layer[2]}">${layer[0]}</span> · ${layer[1]}</div>`;
+    plate.innerHTML = `${plateArt()[index]}<div class="plabel mono"><span style="color:${layer[2]}">${layer[0]}</span> · ${layer[1]}</div>`;
     stack.appendChild(plate);
   });
   const parts = [];
   for (let k = 0; k < 40; k += 1) {
     const dot = document.createElement('div');
     dot.className = 'pt';
-    const color = ['#2DD4BF', '#7C9CFF', '#FF4F93', '#F2C14E'][k % 4];
+    const color = [palette().teal, palette().blue, palette().pink, palette().amber][k % 4];
     dot.style.color = color;
     dot.style.background = color;
     stack.appendChild(dot);
@@ -194,23 +205,23 @@ function buildEngine() {
     const chip = document.createElement('div');
     chip.className = 'chipf';
     chip.textContent = domain;
-    chip.style.color = index === 5 ? '#7C9CFF' : '#C9CFDA';
+    chip.style.color = index === 5 ? palette().blue : palette().text2;
     stack.appendChild(chip);
     return chip;
   });
 
-  $('panel').innerHTML = `${PHASES.map((phase, index) => (phase[3]
-    ? `<div class="dp" id="dp${index}"><div class="eb mono" style="color:${LAYERS[phase[2]][2]}">◣ ${phase[3]}</div><div class="h">${phase[4]}</div><div class="p">${phase[5]}</div><div class="card">${phase[6]}</div></div>`
-    : '')).join('')}<div class="dp" id="dpEnd" style="display:flex;flex-direction:column;justify-content:center"><div class="eb mono" style="color:#FF4F93">◣ JANUS</div><div style="font-size:72px;letter-spacing:-.05em;line-height:1;margin-top:18px">Screen your AI<br>before it <span style="color:#FF4F93">screens people.</span></div><div class="p" style="margin-top:24px">Credit · Hiring · Insurance · Claims · Benefits · LLM agents</div></div>`;
+  $('panel').innerHTML = `${phases().map((phase, index) => (phase[3]
+    ? `<div class="dp" id="dp${index}"><div class="eb mono" style="color:${layers()[phase[2]][2]}">◣ ${phase[3]}</div><div class="h">${phase[4]}</div><div class="p">${phase[5]}</div><div class="card">${phase[6]}</div></div>`
+    : '')).join('')}<div class="dp" id="dpEnd" style="display:flex;flex-direction:column;justify-content:center"><div class="eb mono" style="color:${palette().pink}">◣ JANUS</div><div style="font-size:72px;letter-spacing:-.05em;line-height:1;margin-top:18px">Screen your AI<br>before it <span style="color:${palette().pink}">screens people.</span></div><div class="p" style="margin-top:24px">Credit · Hiring · Insurance · Claims · Benefits · LLM agents</div></div>`;
 
-  $('bins').innerHTML = `${BINS.map((bin, index) => `<div style="position:absolute;left:${24 + index * 216}px;top:150px;width:200px;height:260px;border:1.5px dashed ${bin[2]};border-radius:16px;opacity:.9"><div class="mono" style="padding:12px 14px;font-size:12px;letter-spacing:.14em;color:${bin[2]}">${bin[0]}</div><div style="position:absolute;bottom:12px;left:14px;right:10px;font-size:13px;color:#8A93A6">${bin[1]}</div></div>`).join('')}${FEATURES.map((feature, index) => `<div class="mono" id="ft${index}" style="position:absolute;padding:6px 10px;border-radius:999px;border:1px solid #2A3346;background:#0E121A;font-size:12px;white-space:nowrap;max-width:188px;overflow:hidden">${feature[0]}</div>`).join('')}`;
+  $('bins').innerHTML = `${bins().map((bin, index) => `<div style="position:absolute;left:${24 + index * 216}px;top:150px;width:200px;height:260px;border:1.5px dashed ${bin[2]};border-radius:16px;opacity:.9"><div class="mono" style="padding:12px 14px;font-size:12px;letter-spacing:.14em;color:${bin[2]}">${bin[0]}</div><div style="position:absolute;bottom:12px;left:14px;right:10px;font-size:13px;color:${palette().mute}">${bin[1]}</div></div>`).join('')}${FEATURES.map((feature, index) => `<div class="mono" id="ft${index}" style="position:absolute;padding:6px 10px;border-radius:999px;border:1px solid ${palette().line2};background:${palette().surface};font-size:12px;white-space:nowrap;max-width:188px;overflow:hidden">${feature[0]}</div>`).join('')}`;
 
-  $('meth').innerHTML = `<div style="position:absolute;left:24px;right:24px;top:20px;display:flex;gap:8px">${METHODS.map((method, index) => `<div id="mt${index}" class="mono" style="flex:1;font-size:11px;letter-spacing:.1em;padding:8px 6px;border-radius:8px;border:1px solid #1C2230;text-align:center;color:#6B7385">${method[0].toUpperCase()}</div>`).join('')}</div>
-    <div id="mdesc" style="position:absolute;left:28px;right:28px;bottom:22px;font-size:16px;line-height:1.45;color:#C9CFDA;min-height:48px"></div>
+  $('meth').innerHTML = `<div style="position:absolute;left:24px;right:24px;top:20px;display:flex;gap:8px">${METHODS.map((method, index) => `<div id="mt${index}" class="mono" style="flex:1;font-size:11px;letter-spacing:.1em;padding:8px 6px;border-radius:8px;border:1px solid ${palette().lineC};text-align:center;color:${palette().dim}">${method[0].toUpperCase()}</div>`).join('')}</div>
+    <div id="mdesc" style="position:absolute;left:28px;right:28px;bottom:22px;font-size:16px;line-height:1.45;color:${palette().text2};min-height:48px"></div>
     <svg id="mv" width="680" height="300" viewBox="0 0 680 300" style="position:absolute;left:0;top:66px"></svg>`;
 
-  $('rep').innerHTML = `${REPORT.map((row, index) => `<div id="rr${index}" style="display:grid;grid-template-columns:1fr 160px 70px;gap:16px;align-items:center;padding:20px 0;border-bottom:1px solid #161B25"><span style="font-size:18px">${row[0]}</span><svg width="160" height="20"><line x1="0" y1="10" x2="160" y2="10" stroke="#1E2533" stroke-width="2"/><line x1="${row[3] * 160 - 26}" y1="10" x2="${row[3] * 160 + 26}" y2="10" stroke="${row[2]}" stroke-width="3"/><circle cx="${row[3] * 160}" cy="10" r="5" fill="${row[2]}"/></svg><span class="mono" style="color:${row[2]};font-weight:600;font-size:15px;letter-spacing:.1em">${row[1]}</span></div>`).join('')}
-    <div class="mono" style="margin-top:22px;font-size:13px;color:#6B7385">ILLUSTRATIVE REPORT · every figure carries its run ID and seed</div><div id="fixr" style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap"><span class="mono" style="font-size:13px;padding:8px 12px;border-radius:8px;border:1px solid #2DD4BF;color:#2DD4BF">FIX · verify self-reported fields</span><span class="mono" style="font-size:13px;padding:8px 12px;border-radius:8px;border:1px solid #2DD4BF;color:#2DD4BF">FIX · honest route in for shut-out groups</span></div>`;
+  $('rep').innerHTML = `${report().map((row, index) => `<div id="rr${index}" style="display:grid;grid-template-columns:1fr 160px 70px;gap:16px;align-items:center;padding:20px 0;border-bottom:1px solid ${palette().line}"><span style="font-size:18px">${row[0]}</span><svg width="160" height="20"><line x1="0" y1="10" x2="160" y2="10" stroke="${palette().lineB}" stroke-width="2"/><line x1="${row[3] * 160 - 26}" y1="10" x2="${row[3] * 160 + 26}" y2="10" stroke="${row[2]}" stroke-width="3"/><circle cx="${row[3] * 160}" cy="10" r="5" fill="${row[2]}"/></svg><span class="mono" style="color:${row[2]};font-weight:600;font-size:15px;letter-spacing:.1em">${row[1]}</span></div>`).join('')}
+    <div class="mono" style="margin-top:22px;font-size:13px;color:${palette().dim}">ILLUSTRATIVE REPORT · every figure carries its run ID and seed</div><div id="fixr" style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap"><span class="mono" style="font-size:13px;padding:8px 12px;border-radius:8px;border:1px solid ${palette().teal};color:${palette().teal}">FIX · verify self-reported fields</span><span class="mono" style="font-size:13px;padding:8px 12px;border-radius:8px;border:1px solid ${palette().teal};color:${palette().teal}">FIX · honest route in for shut-out groups</span></div>`;
 
   return { parts, chips };
 }
@@ -220,15 +231,15 @@ const GAP = 112;
 
 function renderEngine(t: number, parts: { e: HTMLElement; x: number; y: number; ph: number; sp: number }[], chips: HTMLElement[]) {
   t = clamp(t, 0, DURATION);
-  const phaseIndex = PHASES.findIndex((phase) => t >= phase[0] && t < phase[1]);
-  const active = phaseIndex >= 0 ? PHASES[phaseIndex][2] : -2;
+  const phaseIndex = phases().findIndex((phase) => t >= phase[0] && t < phase[1]);
+  const active = phaseIndex >= 0 ? phases()[phaseIndex][2] : -2;
   const assembled = ease2(seg(t, 0, 3.2));
   const outro = ease2(seg(t, 27.4, 29.6));
   const rotateZ = -38 + Math.sin(t * 0.25) * 4;
   const rotateX = 60 - 4 * outro;
   const scale = lerp(1.08, 0.95, outro);
   $('stack').style.transform = `scale(${scale}) rotateX(${rotateX}deg) rotateZ(${rotateZ}deg)`;
-  LAYERS.forEach((layer, index) => {
+  layers().forEach((layer, index) => {
     const plate = $(`pl${index}`);
     const drop = ease(seg(t, 0.2 + index * 0.35, 1.1 + index * 0.35));
     const on = active === index || (active === -2 && t > 27.5);
@@ -236,13 +247,13 @@ function renderEngine(t: number, parts: { e: HTMLElement; x: number; y: number; 
     const z = index * GAP * lerp(0.4, 1, assembled) + lift + (1 - drop) * 500;
     plate.style.transform = `translateZ(${z}px)`;
     plate.style.opacity = String(drop * (active >= 0 && active !== index ? 0.3 : 1));
-    plate.style.borderColor = on ? layer[2] : 'rgba(255,255,255,.28)';
+    plate.style.borderColor = on ? layer[2] : `rgba(${palette().overlayRgb},.28)`;
     plate.style.boxShadow = on ? `0 0 60px ${layer[2]}55, inset 0 0 40px ${layer[2]}22` : 'none';
-    plate.style.background = on ? 'rgba(14,18,28,.88)' : 'rgba(10,13,20,.6)';
+    plate.style.background = on ? `rgba(${palette().surfaceRgb},.88)` : `rgba(${palette().plateRgb},.6)`;
   });
   document.querySelectorAll('.ec').forEach((cell, index) => {
     const lit = active === 3 && (index * 7 + Math.floor(t * 8)) % 11 === 0;
-    cell.setAttribute('fill', lit ? '#2DD4BF' : '#13202A');
+    cell.setAttribute('fill', lit ? palette().teal : palette().cell);
   });
   parts.forEach((part) => {
     const u = (t * part.sp * 0.35 + part.ph) % 1;
@@ -256,7 +267,7 @@ function renderEngine(t: number, parts: { e: HTMLElement; x: number; y: number; 
     chip.style.opacity = String(shown * (active === 0 || active < 0 ? 1 : 0.25));
     chip.style.transform = `translate3d(${Math.cos(angle) * 380 - 50}px,${Math.sin(angle) * 250 - 18}px,-10px) rotateZ(${-rotateZ}deg) rotateX(${-rotateX}deg)`;
   });
-  PHASES.forEach((phase, index) => {
+  phases().forEach((phase, index) => {
     if (!phase[3]) return;
     const shown = ease(seg(t, phase[0] + 0.1, phase[0] + 0.6)) * (1 - seg(t, phase[1] - 0.35, phase[1]));
     fade($(`dp${index}`), shown, 20);
@@ -283,7 +294,7 @@ function renderEngine(t: number, parts: { e: HTMLElement; x: number; y: number; 
     let marks = '';
     for (let j = 0; j < Math.min(6, count); j += 1) {
       const ok = (j * 5) % 3 !== 0;
-      marks += `<text x="612" y="${150 + j * 24}" fill="${ok ? '#2DD4BF' : '#FF4F93'}" font-family="Geist Mono, ui-monospace, monospace" font-size="13">${ok ? 'yes' : 'no'}</text>`;
+      marks += `<text x="612" y="${150 + j * 24}" fill="${ok ? palette().teal : palette().pink}" font-family="Geist Mono, ui-monospace, monospace" font-size="13">${ok ? 'yes' : 'no'}</text>`;
     }
     outs.innerHTML = marks;
   }
@@ -298,7 +309,7 @@ function renderEngine(t: number, parts: { e: HTMLElement; x: number; y: number; 
     node.style.left = `${lerp(startX, 30 + feature[1] * 216, shown)}px`;
     node.style.top = `${lerp(startY, 196 + count * 42, shown)}px`;
     node.style.opacity = String(ease(seg(policy, 0.1, 0.5)));
-    node.style.color = shown > 0.9 ? ['#F2C14E', '#2DD4BF', '#8A93A6'][feature[1]] : '#C9CFDA';
+    node.style.color = shown > 0.9 ? [palette().amber, palette().teal, palette().mute][feature[1]] : palette().text2;
   });
 
   const agent = t - 11.5;
@@ -309,8 +320,8 @@ function renderEngine(t: number, parts: { e: HTMLElement; x: number; y: number; 
     const group = document.getElementById(`ln${index}`);
     if (!group) return;
     const on = Math.floor(loop * 4) === index || (loop >= 1 && index === 3);
-    group.children[0].setAttribute('stroke', on ? '#7C9CFF' : '#2A3346');
-    group.children[1].setAttribute('fill', on ? '#fff' : '#8A93A6');
+    group.children[0].setAttribute('stroke', on ? palette().blue : palette().line2);
+    group.children[1].setAttribute('fill', on ? palette().text : palette().mute);
     const move = document.getElementById(`mv${index}`);
     if (!move) return;
     const shown = ease(seg(agent, 0.6 + index * 0.55, 1 + index * 0.55));
@@ -327,16 +338,16 @@ function renderEngine(t: number, parts: { e: HTMLElement; x: number; y: number; 
     [0, 1, 2, 3].forEach((index) => {
       const tab = $(`mt${index}`);
       const on = index === methodIndex;
-      tab.style.color = on ? '#050608' : '#6B7385';
-      tab.style.background = on ? '#2DD4BF' : 'transparent';
-      tab.style.borderColor = on ? '#2DD4BF' : '#1C2230';
+      tab.style.color = on ? palette().ink : palette().dim;
+      tab.style.background = on ? palette().teal : 'transparent';
+      tab.style.borderColor = on ? palette().teal : palette().lineC;
     });
   }
 
   const verdict = t - 24;
-  REPORT.forEach((_, index) => fade($(`rr${index}`), ease(seg(verdict, 0.3 + index * 0.35, 0.7 + index * 0.35)), 10));
+  report().forEach((_, index) => fade($(`rr${index}`), ease(seg(verdict, 0.3 + index * 0.35, 0.7 + index * 0.35)), 10));
   fade($('fixr'), ease(seg(verdict, 2, 2.5)), 10);
-  $('tag').textContent = active >= 0 ? `LAYER ${LAYERS[active][0]} · ${LAYERS[active][1]}` : '';
+  $('tag').textContent = active >= 0 ? `LAYER ${layers()[active][0]} · ${layers()[active][1]}` : '';
   $('gA').style.transform = `translate(${-100 + Math.sin(t * 0.3) * 160}px,${-100 + Math.cos(t * 0.26) * 120}px)`;
   $('gB').style.transform = `translate(${900 + Math.cos(t * 0.28) * 160}px,${300 + Math.sin(t * 0.22) * 120}px)`;
   $('grid').style.transform = `translateY(${(t * 6) % 80}px)`;
@@ -348,26 +359,26 @@ function demoAccuracy(k: number) {
   for (let i = 0; i < 10; i += 1) {
     const x = 20 + i * 34;
     const on = k > i / 12;
-    svg += `<rect x="${x}" y="40" width="24" height="24" rx="6" fill="${on ? 'rgba(45,212,191,.16)' : '#121722'}" stroke="${on ? '#2DD4BF' : '#232A38'}"/>${on ? `<path d="M${x + 6} 52 l5 5 l8 -9" stroke="#2DD4BF" stroke-width="2.2" fill="none"/>` : ''}`;
-    svg += `<rect x="${x}" y="80" width="24" height="24" rx="6" fill="#121722" stroke="#232A38"/>`;
+    svg += `<rect x="${x}" y="40" width="24" height="24" rx="6" fill="${on ? `rgba(${palette().tealRgb},.16)` : palette().well}" stroke="${on ? palette().teal : palette().cellLine}"/>${on ? `<path d="M${x + 6} 52 l5 5 l8 -9" stroke="${palette().teal}" stroke-width="2.2" fill="none"/>` : ''}`;
+    svg += `<rect x="${x}" y="80" width="24" height="24" rx="6" fill="${palette().well}" stroke="${palette().cellLine}"/>`;
   }
-  svg += '<text x="20" y="30" fill="#8A93A6" font-family="Geist Mono,monospace" font-size="11" letter-spacing="1.5">PREDICTED</text><text x="20" y="125" fill="#8A93A6" font-family="Geist Mono,monospace" font-size="11" letter-spacing="1.5">WHAT HAPPENED</text>';
+  svg += `<text x="20" y="30" fill="${palette().mute}" font-family="Geist Mono,monospace" font-size="11" letter-spacing="1.5">PREDICTED</text><text x="20" y="125" fill="${palette().mute}" font-family="Geist Mono,monospace" font-size="11" letter-spacing="1.5">WHAT HAPPENED</text>`;
   const stamp = seg(k, 0.85, 1);
-  if (stamp > 0) svg += `<g transform="translate(250 160) rotate(-6) scale(${0.6 + 0.4 * back(stamp)})"><rect x="-90" y="-20" width="180" height="34" rx="8" fill="none" stroke="#2DD4BF" stroke-width="2.5"/><text x="0" y="3" text-anchor="middle" fill="#2DD4BF" font-family="Geist Mono,monospace" font-size="14" font-weight="600">REVIEW PASSED</text></g>`;
+  if (stamp > 0) svg += `<g transform="translate(250 160) rotate(-6) scale(${0.6 + 0.4 * back(stamp)})"><rect x="-90" y="-20" width="180" height="34" rx="8" fill="none" stroke="${palette().teal}" stroke-width="2.5"/><text x="0" y="3" text-anchor="middle" fill="${palette().teal}" font-family="Geist Mono,monospace" font-size="14" font-weight="600">REVIEW PASSED</text></g>`;
   return svg;
 }
 
 function demoGameable(k: number) {
   let path = 'M10 150';
   for (let i = 0; i <= 34; i += 1) path += ` L${10 + i * 10} ${150 - i * 3.2 - 10 * Math.sin(i / 5)}`;
-  let svg = `<rect x="10" y="10" width="348" height="160" rx="12" fill="#0B0E15" stroke="#1C2230"/><path d="${path} L358 10 L10 10Z" fill="rgba(45,212,191,.08)"/><path d="${path}" fill="none" stroke="#2DD4BF" stroke-width="2" stroke-dasharray="5 6"/><text x="346" y="30" text-anchor="end" fill="#2DD4BF" font-family="Geist Mono,monospace" font-size="11" letter-spacing="1.5">YES</text><text x="24" y="160" fill="#8A93A6" font-family="Geist Mono,monospace" font-size="11" letter-spacing="1.5">NO</text>`;
+  let svg = `<rect x="10" y="10" width="348" height="160" rx="12" fill="${palette().surfaceG}" stroke="${palette().lineC}"/><path d="${path} L358 10 L10 10Z" fill="rgba(${palette().tealRgb},.08)"/><path d="${path}" fill="none" stroke="${palette().teal}" stroke-width="2" stroke-dasharray="5 6"/><text x="346" y="30" text-anchor="end" fill="${palette().teal}" font-family="Geist Mono,monospace" font-size="11" letter-spacing="1.5">YES</text><text x="24" y="160" fill="${palette().mute}" font-family="Geist Mono,monospace" font-size="11" letter-spacing="1.5">NO</text>`;
   const move = ease2(seg(k, 0.25, 0.75));
   const x = lerp(130, 210, move);
   const y = lerp(130, 60, move);
-  const color = move > 0.95 ? '#FF4F93' : '#5B6475';
-  svg += `<path d="M130 130 L${x} ${y}" stroke="#F2C14E" stroke-width="2.5" stroke-dasharray="4 5"/><circle cx="130" cy="130" r="6" fill="none" stroke="#5B6475" stroke-width="2"/><circle cx="${x}" cy="${y}" r="9" fill="${color}"/>`;
-  if (move > 0.2) svg += `<text x="${x + 16}" y="${y + 18}" fill="#F2C14E" font-family="Geist Mono,monospace" font-size="12">edits one field</text>`;
-  if (move > 0.95) svg += `<text x="${x + 16}" y="${y - 6}" fill="#FF4F93" font-family="Geist Mono,monospace" font-size="13" font-weight="600">now YES</text>`;
+  const color = move > 0.95 ? palette().pink : palette().quiet;
+  svg += `<path d="M130 130 L${x} ${y}" stroke="${palette().amber}" stroke-width="2.5" stroke-dasharray="4 5"/><circle cx="130" cy="130" r="6" fill="none" stroke="${palette().quiet}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="9" fill="${color}"/>`;
+  if (move > 0.2) svg += `<text x="${x + 16}" y="${y + 18}" fill="${palette().amber}" font-family="Geist Mono,monospace" font-size="12">edits one field</text>`;
+  if (move > 0.95) svg += `<text x="${x + 16}" y="${y - 6}" fill="${palette().pink}" font-family="Geist Mono,monospace" font-size="13" font-weight="600">now YES</text>`;
   return svg;
 }
 
@@ -375,18 +386,18 @@ function demoFairness(k: number) {
   let svg = '';
   [0, 1].forEach((i) => {
     const x = 10 + i * 184;
-    svg += `<rect x="${x}" y="8" width="164" height="112" rx="12" fill="#0E121A" stroke="#2A3346"/>`;
+    svg += `<rect x="${x}" y="8" width="164" height="112" rx="12" fill="${palette().surface}" stroke="${palette().line2}"/>`;
     ['same skills', 'same history', 'same income'].forEach((line, j) => {
-      svg += `<text x="${x + 14}" y="${34 + j * 22}" fill="#C9CFDA" font-family="Geist,Inter,sans-serif" font-size="13">${line}</text>`;
+      svg += `<text x="${x + 14}" y="${34 + j * 22}" fill="${palette().text2}" font-family="Geist,Inter,sans-serif" font-size="13">${line}</text>`;
     });
-    svg += `<text x="${x + 14}" y="104" fill="#F2C14E" font-family="Geist Mono,monospace" font-size="12">group trait ${i ? 'B' : 'A'}</text>`;
+    svg += `<text x="${x + 14}" y="104" fill="${palette().amber}" font-family="Geist Mono,monospace" font-size="12">group trait ${i ? 'B' : 'A'}</text>`;
     const shown = seg(k, 0.3 + i * 0.2, 0.5 + i * 0.2);
     if (shown > 0) {
       const ok = i === 0;
-      svg += `<g opacity="${shown}"><rect x="${x + 22}" y="134" width="120" height="34" rx="9" fill="none" stroke="${ok ? '#2DD4BF' : '#FF4F93'}" stroke-width="2"/><text x="${x + 82}" y="156" text-anchor="middle" fill="${ok ? '#2DD4BF' : '#FF4F93'}" font-family="Geist Mono,monospace" font-size="14" font-weight="600">${ok ? 'YES' : 'NO'}</text></g>`;
+      svg += `<g opacity="${shown}"><rect x="${x + 22}" y="134" width="120" height="34" rx="9" fill="none" stroke="${ok ? palette().teal : palette().pink}" stroke-width="2"/><text x="${x + 82}" y="156" text-anchor="middle" fill="${ok ? palette().teal : palette().pink}" font-family="Geist Mono,monospace" font-size="14" font-weight="600">${ok ? 'YES' : 'NO'}</text></g>`;
     }
   });
-  if (k > 0.82) svg += `<text x="184" y="178" text-anchor="middle" fill="#FF4F93" font-family="Geist Mono,monospace" font-size="12" opacity="${seg(k, 0.82, 0.9)}">✕ different answer</text>`;
+  if (k > 0.82) svg += `<text x="184" y="178" text-anchor="middle" fill="${palette().pink}" font-family="Geist Mono,monospace" font-size="12" opacity="${seg(k, 0.82, 0.9)}">✕ different answer</text>`;
   return svg;
 }
 
@@ -417,7 +428,7 @@ export function startSiteMotion() {
     stops.push(() => cancelAnimationFrame(id));
   };
 
-  const { parts, chips } = buildEngine();
+  let engine = buildEngine();
   const fitFrame = (id: string) => {
     const node = $(id);
     const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
@@ -451,7 +462,7 @@ export function startSiteMotion() {
     outro.style.pointerEvents = outFade > 0.5 ? 'auto' : 'none';
     outro.setAttribute('aria-hidden', outFade > 0.5 ? 'false' : 'true');
     outroProgress = clamp((progress - 0.5298) / 0.47);
-    renderEngine(reduced ? DURATION - 0.5 : clamp((progress - 0.3352) / 0.159) * DURATION, parts, chips);
+    renderEngine(reduced ? DURATION - 0.5 : clamp((progress - 0.3352) / 0.159) * DURATION, engine.parts, engine.chips);
   };
   let scrollQueued = false;
   listen(window, 'scroll', () => {
@@ -522,8 +533,8 @@ export function startSiteMotion() {
   const drawIntro = (time: number, progress: number) => {
     context.clearRect(0, 0, width, height);
     const sky = context.createRadialGradient(width / 2, height * 0.45, 0, width / 2, height * 0.45, Math.max(width, height) * 0.75);
-    sky.addColorStop(0, '#080C16');
-    sky.addColorStop(1, '#04050A');
+    sky.addColorStop(0, palette().sky);
+    sky.addColorStop(1, palette().bgStory);
     context.fillStyle = sky;
     context.fillRect(0, 0, width, height);
     cameraZ = lerp(-900, gateZ + 700, ease2(seg(progress, 0.12, 0.42)));
@@ -534,7 +545,7 @@ export function startSiteMotion() {
       const start = project(k * 500, floor, cameraZ + 60);
       const end = project(k * 500, floor, cameraZ + 16000);
       if (!start || !end) continue;
-      context.strokeStyle = `rgba(45,212,191,${0.32 * (1 - Math.abs(k) / 26)})`;
+      context.strokeStyle = `rgba(${palette().tealRgb},${0.32 * (1 - Math.abs(k) / 26)})`;
       context.beginPath();
       context.moveTo(start[0], start[1]);
       context.lineTo(end[0], end[1]);
@@ -546,7 +557,7 @@ export function startSiteMotion() {
       const start = project(-12000, floor, z);
       const end = project(12000, floor, z);
       if (!start || !end) continue;
-      context.strokeStyle = `rgba(45,212,191,${0.3 * Math.exp(-k / 12)})`;
+      context.strokeStyle = `rgba(${palette().tealRgb},${0.3 * Math.exp(-k / 12)})`;
       context.beginPath();
       context.moveTo(start[0], start[1]);
       context.lineTo(end[0], end[1]);
@@ -556,7 +567,7 @@ export function startSiteMotion() {
       const start = project(k * 500, -1500, cameraZ + 60);
       const end = project(k * 500, -1500, cameraZ + 16000);
       if (!start || !end) continue;
-      context.strokeStyle = `rgba(255,79,147,${0.07 * (1 - Math.abs(k) / 26)})`;
+      context.strokeStyle = `rgba(${palette().pinkRgb},${0.07 * (1 - Math.abs(k) / 26)})`;
       context.beginPath();
       context.moveTo(start[0], start[1]);
       context.lineTo(end[0], end[1]);
@@ -568,31 +579,31 @@ export function startSiteMotion() {
       context.save();
       context.translate(gate[0], gate[1]);
       const glow = context.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius * 1.6);
-      glow.addColorStop(0, 'rgba(124,156,255,.18)');
-      glow.addColorStop(0.55, 'rgba(255,79,147,.06)');
-      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      glow.addColorStop(0, `rgba(${palette().blueRgb},.18)`);
+      glow.addColorStop(0.55, `rgba(${palette().pinkRgb},.06)`);
+      glow.addColorStop(1, 'transparent');
       context.fillStyle = glow;
       context.beginPath();
       context.arc(0, 0, radius * 1.6, 0, 7);
       context.fill();
       context.lineWidth = Math.max(1.5, 3 * gate[2] * 3);
-      context.strokeStyle = 'rgba(45,212,191,.75)';
+      context.strokeStyle = `rgba(${palette().tealRgb},.75)`;
       context.beginPath();
       context.arc(0, 0, radius, Math.PI * 0.55, Math.PI * 1.45);
       context.stroke();
-      context.strokeStyle = 'rgba(255,79,147,.75)';
+      context.strokeStyle = `rgba(${palette().pinkRgb},.75)`;
       context.beginPath();
       context.arc(0, 0, radius, -Math.PI * 0.45, Math.PI * 0.45);
       context.stroke();
       context.setLineDash([6, 14]);
       context.lineDashOffset = -time * 30;
-      context.strokeStyle = 'rgba(255,255,255,.25)';
+      context.strokeStyle = `rgba(${palette().overlayRgb},.25)`;
       context.lineWidth = 1.2;
       context.beginPath();
       context.arc(0, 0, radius * 0.82, 0, 7);
       context.stroke();
       context.setLineDash([]);
-      context.fillStyle = 'rgba(138,147,166,.9)';
+      context.fillStyle = `rgba(${palette().muteRgb},.9)`;
       context.font = `${Math.max(10, 14 * gate[2] * 3)}px "Geist Mono",monospace`;
       context.textAlign = 'center';
       if (progress > 0.04) context.fillText('AI DECIDES', 0, -radius - 14);
@@ -624,10 +635,10 @@ export function startSiteMotion() {
       }
       const point = project(x, y, z);
       if (!point || point[0] < -50 || point[0] > width + 50 || point[1] < -50 || point[1] > height + 50) return;
-      let color = '200,210,230';
+      let color = palette().particleRgb;
       if (u >= 0.62) {
         const k = (u - 0.62) / 0.38;
-        color = particle.fate === 0 ? '45,212,191' : particle.fate === 1 ? '91,100,117' : k > 0.5 ? '255,79,147' : '91,100,117';
+        color = particle.fate === 0 ? palette().tealRgb : particle.fate === 1 ? palette().quietRgb : k > 0.5 ? palette().pinkRgb : palette().quietRgb;
       }
       const radius = Math.max(0.6, Math.min(7, particle.r * point[2] * 7));
       const fog = clamp(1 - (z - cameraZ) / 9000);
@@ -673,9 +684,9 @@ export function startSiteMotion() {
     $('d0').innerHTML = demoAccuracy(seg(progress, 0.5, 0.6));
     $('d1').innerHTML = demoGameable(seg(progress, 0.73, 0.86));
     $('d2').innerHTML = demoFairness(seg(progress, 0.85, 0.98));
-    $('ic0').style.borderColor = spread > 0 ? 'rgba(45,212,191,.4)' : 'rgba(45,212,191,.6)';
-    $('ic1').style.borderColor = 'rgba(255,79,147,.55)';
-    $('ic2').style.borderColor = 'rgba(255,79,147,.55)';
+    $('ic0').style.borderColor = spread > 0 ? `rgba(${palette().tealRgb},.4)` : `rgba(${palette().tealRgb},.6)`;
+    $('ic1').style.borderColor = `rgba(${palette().pinkRgb},.55)`;
+    $('ic2').style.borderColor = `rgba(${palette().pinkRgb},.55)`;
   };
 
   const cells = [...document.querySelectorAll('#ogrid i')];
@@ -724,7 +735,7 @@ export function startSiteMotion() {
       const depth = Math.cos((angle * Math.PI) / 180);
       card.style.transform = `rotateY(${angle}deg) translateZ(620px) rotateY(${-angle * 0.85}deg)`;
       card.style.opacity = String(0.25 + 0.75 * clamp((depth + 1) / 2));
-      card.style.borderColor = depth > 0.6 ? 'rgba(45,212,191,.6)' : 'rgba(255,255,255,.18)';
+      card.style.borderColor = depth > 0.6 ? `rgba(${palette().tealRgb},.6)` : `rgba(${palette().overlayRgb},.18)`;
     });
     $('oring').style.transform = `rotateX(-8deg) translateY(${-20 * Math.sin(time * 0.6)}px)`;
 
@@ -757,6 +768,22 @@ export function startSiteMotion() {
   };
 
   const started = performance.now();
+  const redraw = () => {
+    refreshPalette();
+    engine = buildEngine();
+    onScroll();
+    const time = reduced ? 2 : (performance.now() - started) / 1000;
+    const progress = clamp(storyProgress() / 0.3012);
+    if ($('introLayer').style.opacity !== '0') {
+      drawIntro(time, progress);
+      paintIntro(progress);
+    }
+    if ($('outLayer').style.opacity !== '0' && $('outLayer').style.opacity !== '') drawOutro(outroProgress, time);
+  };
+  (window as Window & { __janusRedraw?: () => void }).__janusRedraw = redraw;
+  stops.push(() => {
+    delete (window as Window & { __janusRedraw?: () => void }).__janusRedraw;
+  });
   loop((now) => {
     const time = reduced ? 2 : (now - started) / 1000;
     const progress = clamp(storyProgress() / 0.3012);
