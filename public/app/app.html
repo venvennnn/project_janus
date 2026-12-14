@@ -3,130 +3,191 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Janus — Crash-test your own data</title>
+  <title>Janus — Crash-test your data</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/app/app.css">
 </head>
 <body>
-  <header class="top">
-    <a class="brand" href="/app"><i></i> Janus</a>
-    <p class="quiet mono" id="meta-line"></p>
-  </header>
-  <nav class="steps" id="steps"></nav>
-  <main>
-    <section class="panel on" data-step="1">
-      <p class="mono quiet">Step 1</p>
-      <h1>Upload a decision table</h1>
-      <p class="lead">CSV only. The engine runs in your browser, so the file stays on this device. Janus drops likely personal data before any description is drafted.</p>
-      <div class="drop" id="drop">
-        <p>Drop a .csv or .csv.gz here</p>
-        <div class="row">
-          <label class="btn">Choose a file<input id="file" type="file" accept=".csv,.gz,text/csv" hidden></label>
-          <button class="ghost" type="button" id="try-sample" data-testid="try-sample">Try with sample data</button>
+<div class="app">
+  <aside class="rail">
+    <a class="logo" href="/"><i></i>Janus</a>
+    <ol class="steps" id="steps"></ol>
+    <div class="railfoot">
+      <div class="agent"><span class="dot off" id="agent-dot"></span><b style="font-weight:500">Agent: ChatGPT</b><span class="sp"></span><span class="mono" id="agent-state" style="font-size:11px;color:var(--t3)">off</span></div>
+      <div class="agent-note">Sees column names, types and summaries only. Never raw rows.</div>
+      <div class="mono" id="meta-line">engine</div>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <span class="crumb">Crash test / <b id="crumb">Upload</b></span>
+      <span class="sp"></span>
+      <span class="chip" id="dsChip" hidden></span>
+      <span class="chip tl">Runs in your browser</span>
+    </header>
+
+    <section class="page on" data-s="0">
+      <div class="eb">Step 1 of 7</div>
+      <h1>Crash-test your decision data</h1>
+      <p class="lead">Upload the table your model decides on. Janus reads the columns, drafts what each one means, and asks you to confirm before anything is tested.</p>
+      <div class="grid2">
+        <div>
+          <div class="drop" id="drop">
+            <div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FF4F93" stroke-width="1.8" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg></div>
+            <h3>Drop a CSV here</h3>
+            <p>.csv or .csv.gz · up to 50 MB / 500k rows</p>
+            <div style="display:flex;gap:10px;justify-content:center;margin-top:24px">
+              <label class="btn p">Choose a file<input id="file" type="file" accept=".csv,.gz,text/csv" hidden></label>
+            </div>
+          </div>
+          <button class="card sample" type="button" id="try-sample" data-testid="try-sample">
+            <div class="spark" style="background:rgba(45,212,191,.12);color:var(--tl)">◈</div>
+            <div style="flex:1">
+              <div style="font-weight:500">Try with real sample data: German Credit</div>
+              <div style="font-size:14px;color:var(--t2);margin-top:3px">UCI Statlog · 1,000 applicants · 20 attributes + good/bad credit · CC BY 4.0</div>
+            </div>
+            <span class="chip">Load sample →</span>
+          </button>
+          <div class="flow">
+            <div><b>Profile</b>types, gaps, PII</div>
+            <div><b>Columns</b>agent drafts, you confirm</div>
+            <div><b>Target</b>what counts as yes</div>
+            <div><b>Hypotheses</b>what could break</div>
+            <div><b>Report</b>with uncertainty</div>
+          </div>
+          <p class="error" id="upload-error"></p>
+          <div id="upload-skeleton" class="skeleton" hidden></div>
+        </div>
+        <div class="side">
+          <div class="card">
+            <div class="eb" style="color:var(--tl)">Privacy</div>
+            <div style="font-size:14px;line-height:1.6;color:var(--t2);margin-top:10px">The file stays on this device. Likely personal columns (names, emails, phones, IDs) are dropped before the agent sees anything.</div>
+          </div>
+          <div class="card">
+            <div class="eb" style="color:var(--bl)">What the agent sees</div>
+            <div style="margin-top:10px">
+              <div class="kv"><span>Column names &amp; types</span>yes</div>
+              <div class="kv"><span>Summaries &amp; top values</span>yes</div>
+              <div class="kv"><span>Up to 5 example values</span>yes</div>
+              <div class="kv"><span>Raw rows</span><b style="color:var(--pk)">never</b></div>
+            </div>
+          </div>
         </div>
       </div>
-      <p class="error" id="upload-error"></p>
-      <div id="upload-skeleton" class="skeleton" hidden>
-        <span></span><span></span><span></span>
-      </div>
     </section>
 
-    <section class="panel" data-step="2">
-      <p class="mono quiet">Step 2 · Profile</p>
+    <section class="page" data-s="1">
+      <div class="eb">Step 2 of 7</div>
       <h1>What is in the file</h1>
-      <div class="stats">
-        <div><b data-testid="row-count" id="row-count">—</b><span>rows</span></div>
-        <div><b data-testid="col-count" id="col-count">—</b><span>columns</span></div>
+      <p class="lead">Read automatically. Nothing here is an opinion yet, just what the data contains.</p>
+      <div class="kpis" style="margin-top:28px">
+        <div class="card kpi"><b id="row-count" data-testid="row-count">—</b><span>rows</span></div>
+        <div class="card kpi"><b id="col-count" data-testid="col-count">—</b><span id="col-split">columns</span></div>
+        <div class="card kpi"><b id="missing-cells">—</b><span>missing cells</span></div>
+        <div class="card kpi"><b id="pii-count" style="color:var(--tl)">—</b><span>personal columns flagged</span></div>
       </div>
-      <p class="note" id="sample-note"></p>
-      <div id="dropped"></div>
-      <div class="table-wrap" id="profile-table"></div>
-      <p class="quiet" id="preview-caption"></p>
-      <div class="table-wrap" id="preview"></div>
+      <p class="note" id="sample-note" style="margin-top:14px;color:var(--t3);font-size:13.5px"></p>
+      <div id="profile-skeleton" class="skeleton" hidden></div>
+      <div class="card" style="margin-top:16px;overflow:auto">
+        <table>
+          <thead><tr><th>Column</th><th>Type</th><th>Missing</th><th>Unique</th><th>Range or values</th><th></th></tr></thead>
+          <tbody id="prof"></tbody>
+        </table>
+      </div>
       <p class="error" id="parse-errors"></p>
-      <footer class="actions">
-        <button class="btn" type="button" id="to-schema" data-testid="to-schema">Describe columns</button>
-        <button class="ghost" type="button" data-delete>Delete now</button>
-      </footer>
+      <div style="margin-top:16px"><button class="btn g" type="button" data-delete>Delete now</button></div>
     </section>
 
-    <section class="panel" data-step="3">
-      <p class="mono quiet">Step 3 · Columns</p>
+    <section class="page" data-s="2">
+      <div class="eb">Step 3 of 7</div>
       <h1>Confirm what each column means</h1>
-      <p class="lead">The draft is a guess until you confirm it. The engine uses the confirmed table, not the draft.</p>
-      <div class="row">
-        <button class="ghost" type="button" id="bulk-accept">Bulk accept</button>
-        <button class="ghost" type="button" id="reset-draft">Reset</button>
+      <p class="lead">The agent drafted every column. It's a guess until you confirm it, and the engine only uses what you confirm.</p>
+      <div class="agentbar" id="agentbar">
+        <div class="spark">✦</div>
+        <div style="flex:1">
+          <div style="font-weight:500" id="draft-title">Drafting columns</div>
+          <div style="font-size:13.5px;color:var(--t2);margin-top:2px" id="draft-summary"></div>
+        </div>
+        <span class="chip bl"><span id="nConf">0</span>/<span id="nCols">0</span> confirmed</span>
       </div>
-      <div id="schema-skeleton" class="skeleton" hidden><span></span><span></span><span></span></div>
-      <div class="table-wrap" id="schema" data-testid="schema-table"></div>
-      <footer class="actions">
-        <button class="btn" type="button" id="confirm-columns" data-testid="confirm-columns">Confirm columns</button>
-        <button class="ghost" type="button" data-delete>Delete now</button>
-      </footer>
+      <div class="card" style="padding:18px 20px;margin-top:14px">
+        <div style="display:flex;justify-content:space-between;font-size:13.5px;color:var(--t2)"><span>Role mix</span><span class="mono" style="font-size:12px;color:var(--t3)">click a column to edit</span></div>
+        <div class="roles" id="roles"></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div id="schema-skeleton" class="skeleton" hidden></div>
+      <p class="error" id="schema-error"></p>
+      <div class="md">
+        <div class="card list" id="clist" data-testid="schema-table"></div>
+        <div class="card det" id="cdet"></div>
+      </div>
     </section>
 
-    <section class="panel" data-step="4">
-      <p class="mono quiet">Step 4 · Target and model</p>
+    <section class="page" data-s="3">
+      <div class="eb">Step 4 of 7</div>
       <h1>What counts as a yes</h1>
-      <p class="lead">v1 tests a binary target. Pick the positive outcome, then how Janus should get decisions.</p>
-      <div class="row">
-        <label>Target<br><select id="target" data-testid="target"></select></label>
-        <label>Positive class<br><select id="positive" data-testid="positive"></select></label>
-        <label id="binarise-wrap" hidden>Threshold<br><input id="binarise" type="number" step="any"></label>
+      <p class="lead">Pick the outcome and how Janus gets decisions from a model.</p>
+      <div class="card sugg" id="sugg"></div>
+      <div id="target-edit" hidden style="margin-top:16px" class="row2">
+        <div class="fld"><label>Target column</label><div class="seg" id="target-seg" data-testid="target"></div></div>
+        <div class="fld"><label>Positive class</label><div class="seg" id="positive-seg" data-testid="positive"></div></div>
       </div>
-      <p class="note" id="target-note"></p>
-      <div class="choices" id="choices"></div>
-      <div id="model-extra"></div>
+      <div class="fld" id="binarise-wrap" hidden><label>Threshold for a yes</label><input class="in mono" id="binarise" type="number" step="any"></div>
+      <p id="target-note" style="margin-top:10px;color:var(--t2);font-size:14px"></p>
+      <div style="font-size:15px;font-weight:500;margin-top:34px">How should Janus get decisions?</div>
+      <div class="opts" id="opts"></div>
+      <div class="card" style="padding:22px;margin-top:16px" id="dpanel"></div>
       <p class="error" id="model-error"></p>
-      <footer class="actions">
-        <button class="btn" type="button" id="confirm-model" data-testid="confirm-model">Use this model</button>
-      </footer>
     </section>
 
-    <section class="panel" data-step="5">
-      <p class="mono quiet">Step 5 · Hypotheses</p>
-      <h1>What should be tested</h1>
-      <p class="lead">The baseline battery still runs if you turn the extra hypotheses off.</p>
-      <div id="hypothesis-skeleton" class="skeleton" hidden><span></span><span></span><span></span></div>
-      <div id="hypotheses" data-testid="hypotheses"></div>
-      <footer class="actions">
-        <button class="ghost" type="button" id="add-hyp">Add a hypothesis</button>
-        <button class="btn" type="button" id="run" data-testid="run">Run crash test</button>
-      </footer>
+    <section class="page" data-s="4">
+      <div class="eb">Step 5 of 7</div>
+      <h1>What could break</h1>
+      <p class="lead">The planner agent proposed these from your confirmed columns, and a critic agent reviewed them. Turn any off or write your own. The baseline battery always runs.</p>
+      <div id="hypothesis-skeleton" class="skeleton" hidden></div>
+      <div class="fams" id="fams"></div>
+      <div class="hgrid" id="hgrid" data-testid="hypotheses"></div>
     </section>
 
-    <section class="panel" data-step="6">
-      <p class="mono quiet">Step 6 · Run</p>
-      <h1>Testing the decisions</h1>
-      <p class="quiet" id="eta"></p>
-      <div id="progress"></div>
-      <footer class="actions">
-        <button class="ghost" type="button" id="cancel">Cancel</button>
-      </footer>
+    <section class="page" data-s="5">
+      <div class="eb">Step 6 of 7</div>
+      <h1>Crash test running</h1>
+      <p class="lead">Seeded and deterministic: the same file and settings give the same numbers every time.</p>
+      <div class="runs" id="runs"></div>
+      <div class="card" style="margin-top:14px">
+        <div style="padding:16px 20px;border-bottom:1px solid var(--ln);display:flex;align-items:center;gap:12px">
+          <b style="font-weight:500">Live log</b>
+          <span class="sp"></span>
+          <span class="mono" id="run-meta" style="font-size:12px;color:var(--t3)">run id and seed appear here</span>
+        </div>
+        <div class="log" id="log"></div>
+      </div>
+      <p class="error" id="run-error"></p>
     </section>
 
-    <section class="panel" data-step="7">
-      <p class="mono quiet">Step 7 · Report</p>
-      <h1>What the engine found</h1>
-      <div class="cards" id="verdicts" data-testid="verdict-cards"></div>
-      <div id="sections"></div>
-      <h2>Hypotheses</h2>
-      <div class="table-wrap" id="hyp-table"></div>
-      <h2>Limitations</h2>
-      <ul id="limits"></ul>
-      <footer class="actions">
-        <a class="btn" data-testid="download-html" id="dl-html" href="#">HTML</a>
-        <a class="ghost" data-testid="download-pdf" id="dl-pdf" href="#">PDF</a>
-        <a class="ghost" data-testid="download-json" id="dl-json" href="#">results.json</a>
-        <a class="ghost" data-testid="download-repro" id="dl-repro" href="#">Repro pack</a>
-        <button class="ghost" type="button" id="save-run">Save run</button>
-        <button class="ghost" type="button" data-delete>Delete now</button>
-      </footer>
+    <section class="page" data-s="6">
+      <div class="eb">Step 7 of 7</div>
+      <h1>Crash-test report</h1>
+      <div class="hero">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center" id="hero-chips"></div>
+        <div class="verd" id="verdicts" data-testid="verdict-cards"></div>
+      </div>
+      <div class="secs">
+        <nav class="card toc" id="toc" style="padding:10px;position:sticky;top:96px"></nav>
+        <div class="card" id="section" style="padding:28px"></div>
+      </div>
     </section>
-  </main>
-  <script src="/app/bridge.js"></script>
-  <script src="/app/app.js"></script>
+  </div>
+</div>
+<div class="bar">
+  <button class="btn g" type="button" id="back">← Back</button>
+  <span class="note" id="note"></span>
+  <span class="sp"></span>
+  <button class="btn p" type="button" id="primary"></button>
+</div>
+<script src="/app/bridge.js"></script>
+<script src="/app/agent.js"></script>
+<script src="/app/app.js"></script>
 </body>
 </html>

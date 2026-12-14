@@ -295,6 +295,8 @@ def _column_values(upload_id, column):
 
 
 def _train(upload_id, body):
+    import numpy as np
+
     record = _need(upload_id)
     if not record.get("confirmed"):
         raise HttpError(400, "Confirm the columns before training a reference model.")
@@ -307,6 +309,7 @@ def _train(upload_id, body):
         scores = model.predict_proba(record["frame"])
         threshold = threshold_for_base_rate(scores, float(y.mean()))
         auc = bundle["auc"].get(name)
+        grid = [round(float(value), 6) for value in np.quantile(scores, np.linspace(0, 1, 51))]
         models.append(
             {
                 "id": name,
@@ -314,6 +317,8 @@ def _train(upload_id, body):
                 "auc": auc,
                 "auc_text": "not computed" if auc is None else f"{auc:.3f}",
                 "threshold": threshold,
+                "base_rate": round(float(y.mean()), 6),
+                "score_grid": grid,
             }
         )
     record["reference_preview"] = models
@@ -378,7 +383,26 @@ def _save_hypotheses(upload_id, body):
     if not record.get("confirmed"):
         raise HttpError(400, "Confirm the columns first.")
     record["hypotheses"] = enforce_hypothesis_rules(body.get("hypotheses") or [], record["confirmed"])
+    record["recipes"] = _clean_recipes(body.get("recipes") or [])
     return {"hypotheses": record["hypotheses"]}
+
+
+def _clean_recipes(incoming) -> list:
+    clean = []
+    for item in incoming[:8]:
+        if not isinstance(item, dict):
+            continue
+        columns = [str(name)[:120] for name in (item.get("columns") or []) if str(name).strip()][:6]
+        if not columns:
+            continue
+        clean.append(
+            {
+                "id": str(item.get("id") or f"recipe_{len(clean) + 1}")[:80],
+                "description": str(item.get("description") or "")[:240],
+                "columns": columns,
+            }
+        )
+    return clean
 
 
 def _need(upload_id: str) -> dict:
@@ -461,6 +485,7 @@ def _run_config(record: dict, seed: int) -> dict:
         "threshold": model.get("threshold"),
         "threshold_rule": "user confirmed" if model.get("threshold") is not None else None,
         "hypotheses": record.get("hypotheses") or [],
+        "recipes": record.get("recipes") or [],
         "n_boot": N_BOOT,
         "sampling": sampling,
         "agent_log": [
