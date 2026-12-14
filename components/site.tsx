@@ -57,7 +57,7 @@ export function Site() {
     <main>
       <section id="story" aria-label="Janus">
         <span id="intro" style={{ position: 'absolute', top: 0 }} />
-        <span id="how" style={{ position: 'absolute', top: '30.8%' }} />
+        <span id="how" style={{ position: 'absolute', top: '34%' }} />
         <span id="proof" style={{ position: 'absolute', top: '54.2%' }} />
         <span id="areas" style={{ position: 'absolute', top: '63.1%' }} />
         <span id="who" style={{ position: 'absolute', top: '71.2%' }} />
