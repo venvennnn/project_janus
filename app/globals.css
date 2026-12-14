@@ -245,7 +245,7 @@ nav.top .links a:hover { color: #fff; }
   letter-spacing: -0.045em;
   font-weight: 400;
 }
-#iCards { position: absolute; left: 50%; top: 58%; width: 0; height: 0; perspective: 2200px; }
+#iCards { position: absolute; left: 50%; top: 58%; width: 0; height: 0; perspective: 2200px; pointer-events: none; }
 .icard {
   position: absolute;
   left: -210px;
@@ -259,6 +259,7 @@ nav.top .links a:hover { color: #fff; }
   backdrop-filter: blur(8px);
   box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6);
   opacity: 0;
+  pointer-events: none;
 }
 .icard .ct { font-size: 24px; letter-spacing: -0.02em; line-height: 1.2; margin-top: 12px; }
 .icard .cap { position: absolute; left: 26px; right: 26px; bottom: 22px; font-size: 15px; color: #9aa3b5; line-height: 1.45; }
