@@ -1,50 +1,184 @@
-const RESULT_COPY = {
-  notComputed: "not computed",
-  needsModel: "Needs a callable model: upload it, connect the API, or use a reference model.",
-  empty: "—",
-  rows: "rows",
-  columns: "columns",
-  guess: "guess, please confirm",
-  documented: "from the dataset documentation, please confirm",
-  reference: "Janus reference model, not your production model",
-  deleted: "Deleted.",
-  saved: "Saved. This run is kept past the usual deletion window.",
-  noShare: "No share link: this server has no authentication.",
+const STEPS = [
+  ["Upload", "CSV or sample"],
+  ["Profile", "what is in the file"],
+  ["Columns", "agent drafts, you confirm"],
+  ["Target", "what counts as yes"],
+  ["Hypotheses", "what could break"],
+  ["Run", "seeded engine"],
+  ["Report", "results + CI"],
+];
+const ROLES = {
+  actionable: ["Actionable", "#F2C14E"],
+  immutable: ["Immutable", "#6B7385"],
+  protected: ["Protected", "#FF4F93"],
+  possible_proxy: ["Possible proxy", "#7C9CFF"],
+  target: ["Target", "#2DD4BF"],
+  model_score: ["Model score", "#2DD4BF"],
+  model_decision: ["Model decision", "#2DD4BF"],
+  id: ["ID", "#3A4254"],
+  drop: ["Drop", "#3A4254"],
+};
+const FAMILIES = [
+  ["gameability", "Gameability", "pk"],
+  ["invariance", "Invariance", "bl"],
+  ["group_fairness", "Group fairness", "tl"],
+  ["calibration", "Calibration", "am"],
+  ["proxy", "Proxy", "bl"],
+  ["data_checks", "Data checks", ""],
+];
+const OPTIONS = [
+  ["A", "My CSV has my model’s scores", "Pick the score or decision column. Fairness, calibration and proxy tests run; counterfactual tests need a callable model."],
+  ["B", "Upload my model", "ONNX or skops. Pickle and joblib are rejected for safety."],
+  ["C", "Call my model’s API", "HTTPS endpoint with a query budget. The auth header stays in memory for this run."],
+  ["D", "Build a reference model", "Janus trains one on your target so you can try every test today.", "Sample default"],
+];
+const WHY = {
+  actionable: "A person could realistically change this, so Janus tests whether changing it alone can flip a decision.",
+  immutable: "A fact about the applicant’s past or situation that they cannot quickly change.",
+  protected: "A protected characteristic: it must never change a decision on its own. Gets an invariance and a fairness test.",
+  possible_proxy: "Not protected itself, but may stand in for one. Janus checks how well it predicts protected traits.",
+  target: "The outcome the model is trying to predict.",
+  model_score: "Looks like a score the model already produced.",
+  model_decision: "Looks like a decision the model already produced.",
+  id: "An identifier. It is not used as a feature.",
+  drop: "Dropped before the tests.",
 };
 
-const STEPS = ["Upload", "Profile", "Columns", "Target", "Hypotheses", "Run", "Report"];
-const ROLES = ["target", "model_score", "model_decision", "actionable", "immutable", "protected", "possible_proxy", "id", "drop"];
-const state = { step: 1, upload: null, draft: null, columns: null, meta: null, hypotheses: null, job: null, results: null, choice: "D" };
+const state = {
+  step: 0,
+  upload: null,
+  draft: null,
+  columns: null,
+  opened: new Set(),
+  selected: 0,
+  confirmed: new Set(),
+  schemaMeta: null,
+  agentStatus: "off",
+  agentTarget: null,
+  targetOpen: false,
+  targetName: "",
+  positive: "",
+  choice: "D",
+  chosen: null,
+  preview: null,
+  training: false,
+  hypotheses: null,
+  family: "all",
+  recipes: [],
+  job: null,
+  results: null,
+  meta: null,
+  log: [],
+  section: "gameability",
+};
 
-const stepsEl = document.getElementById("steps");
-STEPS.forEach((label, index) => {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = label;
-  button.disabled = true;
-  button.addEventListener("click", () => show(index + 1));
-  stepsEl.appendChild(button);
-});
+const $ = (id) => document.getElementById(id);
 
 function show(step) {
-  state.step = step;
-  document.querySelectorAll(".panel").forEach((panel) => {
-    panel.classList.toggle("on", Number(panel.dataset.step) === step);
+  const next = Math.max(0, Math.min(6, step));
+  if (next > furthest()) return;
+  state.step = next;
+  document.querySelectorAll(".page").forEach((page) => {
+    page.classList.toggle("on", Number(page.dataset.s) === next);
   });
-  stepsEl.querySelectorAll("button").forEach((button, index) => {
-    button.classList.toggle("on", index + 1 === step);
-    button.disabled = index + 1 > furthest();
-  });
+  renderRail();
+  $("crumb").textContent = STEPS[next][0];
+  const chip = $("dsChip");
+  if (state.upload && next > 0) {
+    chip.hidden = false;
+    chip.textContent = state.upload.filename + " · " + state.upload.n_rows + " × " + state.upload.n_columns;
+  } else {
+    chip.hidden = true;
+  }
+  $("back").style.visibility = next ? "visible" : "hidden";
+  renderPrimary();
+  try { history.replaceState(null, "", "#" + next); } catch { /* ignore */ }
+  window.scrollTo(0, 0);
+  if (next === 3 && state.choice === "D" && !state.preview && !state.training) train();
 }
 
 function furthest() {
-  if (state.results) return 7;
-  if (state.job) return 6;
-  if (state.hypotheses) return 5;
-  if (state.modelReady) return 5;
-  if (state.columns) return 4;
-  if (state.upload) return 3;
-  return 1;
+  if (state.results) return 6;
+  if (state.job) return 5;
+  if (state.hypotheses) return 4;
+  if (state.modelReady) return 4;
+  if (state.columns) return 3;
+  if (state.upload) return 2;
+  return 0;
+}
+
+function renderRail() {
+  $("steps").innerHTML = "";
+  STEPS.forEach((item, index) => {
+    const done = index < state.step;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "st" + (done ? " done" : index === state.step ? " on" : "");
+    button.disabled = index > furthest();
+    button.innerHTML = "<b>" + (done ? "✓" : String(index + 1)) + "</b><div>" + item[0] + "<small>" + item[1] + "</small></div>";
+    button.addEventListener("click", () => show(index));
+    $("steps").appendChild(button);
+  });
+}
+
+function renderPrimary() {
+  const button = $("primary");
+  const note = $("note");
+  button.disabled = false;
+  button.onclick = null;
+  const labels = [
+    "Load file →",
+    "Draft columns with agent →",
+    "Confirm " + ((state.columns && state.columns.length) || "") + " columns →",
+    "Use this model →",
+    "Run crash test →",
+    "View report →",
+    "results.json",
+  ];
+  const notes = [
+    "",
+    "Personal columns are dropped before the agent runs.",
+    "You can edit every field. Nothing runs until you confirm.",
+    "",
+    "Baseline battery always runs in addition.",
+    "",
+    "",
+  ];
+  button.textContent = labels[state.step].replace("Confirm  columns", "Confirm columns");
+  note.textContent = notes[state.step];
+  if (state.step === 0) {
+    button.onclick = () => $("file").click();
+  } else if (state.step === 1) {
+    button.id = "primary";
+    button.dataset.testid = "to-schema";
+    button.disabled = !state.upload;
+    button.onclick = () => draftColumns(false);
+  } else if (state.step === 2) {
+    button.dataset.testid = "confirm-columns";
+    button.disabled = !canConfirmAll();
+    button.onclick = confirmColumns;
+  } else if (state.step === 3) {
+    button.dataset.testid = "confirm-model";
+    button.onclick = confirmModel;
+  } else if (state.step === 4) {
+    button.dataset.testid = "run";
+    button.disabled = !state.hypotheses;
+    button.onclick = startRun;
+  } else if (state.step === 5) {
+    button.disabled = !state.results;
+    button.onclick = () => show(6);
+  } else {
+    button.dataset.testid = "download-json";
+    button.onclick = () => { if (state.results) download("results.json"); };
+  }
+}
+
+function canConfirmAll() {
+  if (!state.columns) return false;
+  return state.columns.every((column) => {
+    if (column.role !== "protected" && column.role !== "target") return true;
+    return state.opened.has(column.name);
+  });
 }
 
 async function api(url, options) {
@@ -59,104 +193,141 @@ async function api(url, options) {
   return body;
 }
 
-document.getElementById("try-sample").addEventListener("click", () => uploadSample());
-document.getElementById("file").addEventListener("change", (event) => {
-  const file = event.target.files && event.target.files[0];
-  if (file) uploadFile(file);
-});
-const drop = document.getElementById("drop");
-drop.addEventListener("dragover", (event) => event.preventDefault());
-drop.addEventListener("drop", (event) => {
-  event.preventDefault();
-  const file = event.dataTransfer.files && event.dataTransfer.files[0];
-  if (file) uploadFile(file);
-});
-
-async function uploadSample() {
+$("back").addEventListener("click", () => show(state.step - 1));
+$("try-sample").addEventListener("click", () => {
   const form = new FormData();
   form.set("sample", "german_credit");
-  await sendUpload(form);
-}
-
-async function uploadFile(file) {
+  sendUpload(form);
+});
+$("file").addEventListener("change", (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
   const form = new FormData();
   form.set("file", file);
-  await sendUpload(form);
-}
+  sendUpload(form);
+});
+const drop = $("drop");
+drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (event) => {
+  event.preventDefault();
+  drop.classList.remove("over");
+  const file = event.dataTransfer.files && event.dataTransfer.files[0];
+  if (!file) return;
+  const form = new FormData();
+  form.set("file", file);
+  sendUpload(form);
+});
 
 async function sendUpload(form) {
-  document.getElementById("upload-error").textContent = "";
-  document.getElementById("upload-skeleton").hidden = false;
+  $("upload-error").textContent = "";
+  $("upload-skeleton").hidden = false;
   try {
     state.upload = await api("/api/lab/uploads", { method: "POST", body: form });
-    state.draft = null;
-    state.columns = null;
-    state.hypotheses = null;
-    state.results = null;
+    resetAfterUpload();
     renderProfile();
-    show(2);
+    show(1);
   } catch (error) {
-    document.getElementById("upload-error").textContent = error.message;
+    $("upload-error").textContent = error.message;
   } finally {
-    document.getElementById("upload-skeleton").hidden = true;
+    $("upload-skeleton").hidden = true;
   }
+}
+
+function resetAfterUpload() {
+  state.draft = null;
+  state.columns = null;
+  state.opened = new Set();
+  state.confirmed = new Set();
+  state.selected = 0;
+  state.hypotheses = null;
+  state.results = null;
+  state.job = null;
+  state.preview = null;
+  state.chosen = null;
+  state.modelReady = false;
+  state.agentTarget = null;
+  state.log = [];
+  state.recipes = [];
 }
 
 function renderProfile() {
   const upload = state.upload;
-  document.getElementById("row-count").textContent = String(upload.n_rows);
-  document.getElementById("col-count").textContent = String(upload.n_columns);
-  document.getElementById("sample-note").textContent = upload.sample_note || upload.encoding || "";
+  const columns = upload.profile.columns || [];
+  $("row-count").textContent = String(upload.n_rows);
+  $("col-count").textContent = String(upload.n_columns);
+  const numeric = columns.filter((column) => column.type === "numeric" || column.type === "boolean").length;
+  $("col-split").textContent = "columns · " + numeric + " numeric, " + (columns.length - numeric) + " categorical";
+  const missing = columns.reduce((sum, column) => sum + (column.missing_n || 0), 0);
+  const cells = (upload.n_rows || 0) * (upload.n_columns || 0);
+  $("missing-cells").textContent = cells ? percentText(missing / cells) : "—";
   const dropped = upload.profile.dropped_pii || [];
-  document.getElementById("dropped").textContent = dropped.length
-    ? "Dropped by default: " + dropped.map((item) => item.column + " (" + item.reasons.join(", ") + ")").join("; ")
-    : "No likely personal columns were flagged.";
-  document.getElementById("profile-table").innerHTML = "";
-  document.getElementById("profile-table").appendChild(profileTable(upload.profile.columns));
-  document.getElementById("preview-caption").textContent = "Preview";
-  document.getElementById("preview").innerHTML = "";
-  document.getElementById("preview").appendChild(previewTable(upload.preview));
+  $("pii-count").textContent = String(dropped.length);
+  $("sample-note").textContent = upload.sample_note || upload.encoding || "";
+  const body = $("prof");
+  body.innerHTML = "";
+  columns.forEach((column) => body.appendChild(profileRow(column)));
   const errors = upload.errors || [];
-  document.getElementById("parse-errors").textContent = errors.length
+  $("parse-errors").textContent = errors.length
     ? errors.map((item) => "Line " + item.line + ": " + item.message).join(" ")
     : "";
 }
 
-function profileTable(columns) {
-  const table = document.createElement("table");
-  const head = document.createElement("tr");
-  ["Column", "Type", "Missing", "Unique", "Range or top values", ""].forEach((label) => {
-    const cell = document.createElement("th");
-    cell.textContent = label;
-    head.appendChild(cell);
-  });
-  table.appendChild(head);
-  columns.forEach((column) => {
-    const row = document.createElement("tr");
-    const summary = column.stats && column.stats.min != null
-      ? [column.stats.min, column.stats.max].join(" – ")
-      : (column.top || []).map((item) => item.value).join(", ");
-    [column.name, column.type, percentText(column.missing_rate), String(column.n_unique), summary].forEach((value) => {
-      const cell = document.createElement("td");
-      cell.textContent = value;
-      row.appendChild(cell);
+function profileRow(column) {
+  const row = document.createElement("tr");
+  const name = document.createElement("td");
+  name.className = "mono";
+  name.style.fontSize = "13.5px";
+  name.textContent = column.name;
+  const type = document.createElement("td");
+  const badge = document.createElement("span");
+  const numeric = column.type === "numeric" || column.type === "boolean";
+  badge.className = "ty " + (numeric ? "n" : "c");
+  badge.textContent = column.type;
+  type.appendChild(badge);
+  const missing = document.createElement("td");
+  missing.innerHTML = '<div class="miss"><s><i style="transform:scaleX(' + Math.max(0, Math.min(1, column.missing_rate || 0)) + ')"></i></s>' + percentText(column.missing_rate) + "</div>";
+  const unique = document.createElement("td");
+  unique.className = "mono";
+  unique.style.color = "var(--t2)";
+  unique.textContent = String(column.n_unique);
+  const values = document.createElement("td");
+  if (numeric && column.stats && column.stats.min != null) {
+    const span = document.createElement("span");
+    span.className = "mono";
+    span.style.color = "var(--t2)";
+    span.textContent = column.stats.min + " – " + column.stats.max;
+    values.appendChild(span);
+  } else {
+    const wrap = document.createElement("div");
+    wrap.className = "vals";
+    const top = column.top || [];
+    top.slice(0, 5).forEach((item) => {
+      const chip = document.createElement("i");
+      chip.textContent = item.value;
+      wrap.appendChild(chip);
     });
-    const sparkCell = document.createElement("td");
-    sparkCell.appendChild(spark(column.spark || []));
-    row.appendChild(sparkCell);
-    table.appendChild(row);
-  });
-  return table;
+    if (top.length > 5) {
+      const more = document.createElement("i");
+      more.textContent = "+" + (top.length - 5);
+      wrap.appendChild(more);
+    }
+    values.appendChild(wrap);
+  }
+  const sparkCell = document.createElement("td");
+  sparkCell.appendChild(spark(column.spark || []));
+  row.append(name, type, missing, unique, values, sparkCell);
+  return row;
 }
 
 function percentText(value) {
-  if (value == null) return RESULT_COPY.notComputed;
+  if (value == null || Number.isNaN(value)) return "—";
   return String(Math.round(value * 1000) / 10) + "%";
 }
 
 function spark(values) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "spark");
+  svg.setAttribute("class", "sparkline");
   svg.setAttribute("viewBox", "0 0 88 28");
   const max = Math.max(...values, 1);
   const width = values.length ? 88 / values.length : 88;
@@ -173,261 +344,491 @@ function spark(values) {
   return svg;
 }
 
-function previewTable(rows) {
-  const table = document.createElement("table");
-  if (!rows || !rows.length) return table;
-  const head = document.createElement("tr");
-  Object.keys(rows[0]).forEach((key) => {
-    const cell = document.createElement("th");
-    cell.textContent = key;
-    head.appendChild(cell);
-  });
-  table.appendChild(head);
-  rows.forEach((row) => {
-    const line = document.createElement("tr");
-    Object.values(row).forEach((value) => {
-      const cell = document.createElement("td");
-      cell.textContent = value;
-      line.appendChild(cell);
-    });
-    table.appendChild(line);
-  });
-  return table;
-}
-
-document.getElementById("to-schema").addEventListener("click", loadSchema);
-
-async function loadSchema() {
-  document.getElementById("schema-skeleton").hidden = false;
+async function draftColumns(forceHeuristic) {
+  $("schema-error").textContent = "";
+  $("schema-skeleton").hidden = false;
+  $("draft-title").textContent = "Reading columns…";
+  $("draft-summary").textContent = "decoding codes… finding the target…";
+  show(2);
   try {
     const body = await api("/api/lab/uploads/" + state.upload.upload_id + "/schema/draft", { method: "POST" });
-    state.draft = body.columns.map((column) => ({ ...column }));
+    let columns = body.columns.map((column) => ({ ...column }));
     state.schemaMeta = body.meta;
-    state.columns = body.columns.map((column) => ({ ...column }));
+    if (!forceHeuristic && state.agentStatus === "connected") {
+      try {
+        const payload = agentProfile(state.upload);
+        const [schema, target] = await Promise.all([
+          agentTask("schema", payload),
+          agentTask("target", payload),
+        ]);
+        columns = mergeAgentColumns(columns, schema.data.columns);
+        state.agentTarget = schema.data && target.data;
+        state.agentSummary = schema.data.summary || "";
+        rememberAgent(schema, "schema");
+        rememberAgent(target, "target");
+        state.draftSource = "chatgpt";
+      } catch (error) {
+        state.agentError = error.message;
+        state.draftSource = "heuristic";
+        showAgentError(error.message);
+      }
+    } else {
+      state.draftSource = "heuristic";
+      state.agentSummary = "Heuristic draft from column names. The agent is off.";
+    }
+    state.draft = columns.map((column) => ({ ...column, decoded: { ...(column.decoded || {}) } }));
+    state.columns = state.draft.map((column) => ({ ...column, decoded: { ...(column.decoded || {}) } }));
+    state.opened = new Set();
+    state.confirmed = new Set();
+    state.selected = 0;
+    if (state.columns[0]) state.opened.add(state.columns[0].name);
     renderSchema();
-    show(3);
   } catch (error) {
-    document.getElementById("parse-errors").textContent = error.message;
+    $("schema-error").textContent = error.message;
   } finally {
-    document.getElementById("schema-skeleton").hidden = true;
+    $("schema-skeleton").hidden = true;
   }
 }
 
+function showAgentError(message) {
+  const box = $("schema-error");
+  box.textContent = "";
+  const text = document.createElement("div");
+  text.textContent = "The agent failed. " + message;
+  const row = document.createElement("div");
+  row.className = "row";
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "btn g";
+  retry.textContent = "Retry";
+  retry.addEventListener("click", () => draftColumns(false));
+  const fallback = document.createElement("button");
+  fallback.type = "button";
+  fallback.className = "btn g";
+  fallback.textContent = "Use heuristic draft";
+  fallback.addEventListener("click", () => draftColumns(true));
+  row.append(retry, fallback);
+  box.append(text, row);
+}
+
 function renderSchema() {
-  const wrap = document.getElementById("schema");
-  wrap.innerHTML = "";
-  const table = document.createElement("table");
-  const head = document.createElement("tr");
-  ["Column", "Description", "Codes", "Role", "Direction", "Range", "Cost", "Confidence"].forEach((label) => {
-    const cell = document.createElement("th");
-    cell.textContent = label;
-    head.appendChild(cell);
+  const columns = state.columns || [];
+  $("nCols").textContent = String(columns.length);
+  $("nConf").textContent = String(state.confirmed.size);
+  const who = state.draftSource === "chatgpt" ? "ChatGPT" : "The heuristic";
+  $("draft-title").textContent = who + " drafted " + columns.length + " columns";
+  $("draft-summary").textContent = state.agentSummary || "Suggested roles from the column names. Please confirm each one.";
+  const counts = {};
+  columns.forEach((column) => { counts[column.role] = (counts[column.role] || 0) + 1; });
+  $("roles").innerHTML = "";
+  $("legend").innerHTML = "";
+  Object.keys(ROLES).forEach((role) => {
+    if (!counts[role]) return;
+    const bar = document.createElement("i");
+    bar.style.flex = String(counts[role]);
+    bar.style.background = ROLES[role][1];
+    $("roles").appendChild(bar);
+    const label = document.createElement("span");
+    label.style.setProperty("--c", ROLES[role][1]);
+    label.textContent = ROLES[role][0] + " · " + counts[role];
+    $("legend").appendChild(label);
   });
-  table.appendChild(head);
-  state.columns.forEach((column, index) => {
-    const row = document.createElement("tr");
-    const name = document.createElement("td");
-    name.textContent = column.name;
-    row.appendChild(name);
-    row.appendChild(field(column, "description", "text", index));
-    const codes = document.createElement("td");
-    const decoded = Object.entries(column.decoded || {}).map(([key, value]) => key + " → " + value).join("\n");
-    const area = document.createElement("textarea");
-    area.value = decoded;
-    area.addEventListener("change", () => {
-      const next = {};
-      area.value.split("\n").forEach((line) => {
-        const parts = line.split("→");
-        if (parts.length >= 2 && parts[0].trim()) next[parts[0].trim()] = parts.slice(1).join("→").trim();
-      });
-      state.columns[index].decoded = next;
-      state.columns[index].source = "user";
+  const list = $("clist");
+  list.innerHTML = "";
+  columns.forEach((column, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "li" + (index === state.selected ? " on" : "");
+    const band = confidenceBand(column.confidence);
+    button.innerHTML = '<span class="rd" style="background:' + ROLES[column.role][1] + '"></span><span class="nm"></span><span class="conf ' + band[0] + '">' + band[1] + '</span><span class="ok' + (state.confirmed.has(column.name) ? " y" : "") + '">' + (state.confirmed.has(column.name) ? "✓" : "") + "</span>";
+    button.querySelector(".nm").textContent = column.name;
+    button.addEventListener("click", () => {
+      state.selected = index;
+      state.opened.add(column.name);
+      renderSchema();
     });
-    codes.appendChild(area);
-    if (column.decoded_note) {
-      const pill = document.createElement("span");
-      pill.className = "pill";
-      pill.textContent = column.guess ? RESULT_COPY.guess : column.decoded_note;
-      codes.appendChild(pill);
-    }
-    row.appendChild(codes);
-    row.appendChild(selectField(column, "role", ROLES, index));
-    row.appendChild(selectField(column, "direction", ["none", "up", "down", "either"], index));
-    const range = document.createElement("td");
-    range.appendChild(numField(column, "range_low", index));
-    range.appendChild(numField(column, "range_high", index));
-    row.appendChild(range);
-    row.appendChild(selectField(column, "cost", ["none", "low", "medium", "high"], index));
-    const confidence = document.createElement("td");
-    const pill = document.createElement("span");
-    pill.className = "pill";
-    pill.textContent = column.confidence == null ? RESULT_COPY.notComputed : String(column.confidence);
-    confidence.appendChild(pill);
-    row.appendChild(confidence);
-    table.appendChild(row);
+    list.appendChild(button);
   });
-  wrap.appendChild(table);
+  renderDetail();
+  renderPrimary();
 }
 
-function field(column, key, type, index) {
-  const cell = document.createElement("td");
-  const input = document.createElement("input");
-  input.type = type;
+function confidenceBand(value) {
+  if (value === "high" || value === "h") return ["h", "HIGH"];
+  if (value === "medium" || value === "m") return ["m", "MED"];
+  if (value === "low" || value === "l") return ["", "LOW"];
+  const number = Number(value);
+  if (number >= 0.8) return ["h", "HIGH"];
+  if (number >= 0.55) return ["m", "MED"];
+  return ["", "LOW"];
+}
+
+function renderDetail() {
+  const column = (state.columns || [])[state.selected];
+  const host = $("cdet");
+  host.innerHTML = "";
+  if (!column) return;
+  const original = (state.draft || []).find((item) => item.name === column.name) || column;
+  const head = document.createElement("div");
+  head.style.display = "flex";
+  head.style.alignItems = "center";
+  head.style.gap = "12px";
+  const numeric = column.type === "numeric" || column.type === "boolean";
+  const band = confidenceBand(column.confidence);
+  head.innerHTML = '<span class="nm"></span><span class="ty ' + (numeric ? "n" : "c") + '">' + column.type + '</span><span class="sp"></span><span class="chip ' + (band[0] === "h" ? "tl" : "am") + '">' + band[1] + " confidence</span>";
+  head.querySelector(".nm").textContent = column.name;
+  host.appendChild(head);
+  host.appendChild(textField("Description", column, "description", original, true));
+  const codes = Object.entries(column.decoded || {});
+  if (codes.length) {
+    const field = document.createElement("div");
+    field.className = "fld";
+    const label = document.createElement("label");
+    label.textContent = "What the codes mean ";
+    const source = document.createElement("span");
+    source.className = "chip " + (column.guess ? "am" : "bl");
+    source.style.height = "22px";
+    source.style.marginLeft = "6px";
+    source.textContent = column.decoded_note || (column.guess ? "agent guess · please check" : "from dataset docs");
+    label.appendChild(source);
+    const list = document.createElement("div");
+    list.className = "codes";
+    codes.forEach(([code, meaning]) => {
+      const key = document.createElement("b");
+      key.textContent = code;
+      const input = document.createElement("textarea");
+      input.className = "in";
+      input.rows = 2;
+      input.value = meaning;
+      input.addEventListener("change", () => {
+        column.decoded[code] = input.value;
+        column.source = "user";
+      });
+      list.append(key, input);
+    });
+    field.append(label, list);
+    host.appendChild(field);
+  }
+  const roleField = document.createElement("div");
+  roleField.className = "fld";
+  const roleLabel = document.createElement("label");
+  roleLabel.textContent = "Role";
+  if (column.role !== original.role) roleLabel.appendChild(changed());
+  const seg = document.createElement("div");
+  seg.className = "seg";
+  Object.keys(ROLES).forEach((role) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = role === column.role ? "on" : "";
+    button.innerHTML = '<span class="rd" style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:' + ROLES[role][1] + '"></span>' + ROLES[role][0];
+    button.addEventListener("click", () => {
+      column.role = role;
+      column.source = "user";
+      if (role !== "actionable") {
+        column.direction = "none";
+        column.cost = "none";
+      }
+      renderSchema();
+    });
+    seg.appendChild(button);
+  });
+  roleField.append(roleLabel, seg);
+  host.appendChild(roleField);
+  if (column.role === "actionable") {
+    const row = document.createElement("div");
+    row.className = "row2";
+    row.appendChild(segmentField("Can move", ["up", "down", "either"], column.direction || "either", (value) => {
+      column.direction = value;
+      column.source = "user";
+      renderSchema();
+    }));
+    row.appendChild(segmentField("Effort to change", ["low", "medium", "high"], column.cost || "medium", (value) => {
+      column.cost = value;
+      column.source = "user";
+      renderSchema();
+    }));
+    host.appendChild(row);
+    if (numeric) host.appendChild(rangeField(column));
+  }
+  const why = document.createElement("div");
+  why.className = "why";
+  why.textContent = "✦ " + (column.why || WHY[column.role] || "");
+  host.appendChild(why);
+  const actions = document.createElement("div");
+  actions.style.display = "flex";
+  actions.style.gap = "10px";
+  actions.style.marginTop = "24px";
+  const confirm = document.createElement("button");
+  confirm.type = "button";
+  confirm.className = "btn p";
+  confirm.textContent = "Confirm & next";
+  confirm.addEventListener("click", () => {
+    state.confirmed.add(column.name);
+    state.selected = Math.min(state.columns.length - 1, state.selected + 1);
+    state.opened.add(state.columns[state.selected].name);
+    renderSchema();
+  });
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.className = "btn g";
+  reset.textContent = "Reset to draft";
+  reset.addEventListener("click", () => {
+    state.columns[state.selected] = { ...original, decoded: { ...(original.decoded || {}) } };
+    state.confirmed.delete(column.name);
+    renderSchema();
+  });
+  actions.append(confirm, reset);
+  host.appendChild(actions);
+}
+
+function changed() {
+  const mark = document.createElement("span");
+  mark.className = "changed";
+  mark.textContent = "changed by you";
+  return mark;
+}
+
+function textField(label, column, key, original, area) {
+  const field = document.createElement("div");
+  field.className = "fld";
+  const name = document.createElement("label");
+  name.textContent = label;
+  if ((column[key] || "") !== (original[key] || "")) name.appendChild(changed());
+  const input = document.createElement(area ? "textarea" : "input");
+  input.className = "in";
+  if (area) input.rows = 3;
   input.value = column[key] || "";
-  if (key === "description") input.dataset.col = column.name;
   input.addEventListener("change", () => {
-    state.columns[index][key] = input.value;
-    state.columns[index].source = "user";
+    column[key] = input.value;
+    column.source = "user";
   });
-  cell.appendChild(input);
-  return cell;
+  field.append(name, input);
+  return field;
 }
 
-function numField(column, key, index) {
-  const input = document.createElement("input");
-  input.type = "number";
-  input.step = "any";
-  input.value = column[key] == null ? "" : String(column[key]);
-  input.addEventListener("change", () => {
-    state.columns[index][key] = input.value === "" ? null : Number(input.value);
-    state.columns[index].source = "user";
+function segmentField(label, values, current, onPick) {
+  const field = document.createElement("div");
+  field.className = "fld";
+  const name = document.createElement("label");
+  name.textContent = label;
+  const seg = document.createElement("div");
+  seg.className = "seg";
+  values.forEach((value) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = value === current ? "on" : "";
+    button.textContent = value[0].toUpperCase() + value.slice(1);
+    button.addEventListener("click", () => onPick(value));
+    seg.appendChild(button);
   });
-  return input;
+  field.append(name, seg);
+  return field;
 }
 
-function selectField(column, key, options, index) {
-  const cell = document.createElement("td");
-  const select = document.createElement("select");
-  options.forEach((option) => {
-    const node = document.createElement("option");
-    node.value = option;
-    node.textContent = option;
-    if (option === column[key]) node.selected = true;
-    select.appendChild(node);
+function rangeField(column) {
+  const field = document.createElement("div");
+  field.className = "fld";
+  const label = document.createElement("label");
+  label.textContent = "Plausible range (observed 1st–99th percentile)";
+  const row = document.createElement("div");
+  row.className = "row2";
+  ["range_low", "range_high"].forEach((key) => {
+    const input = document.createElement("input");
+    input.className = "in mono";
+    input.inputMode = "decimal";
+    input.value = column[key] == null ? "" : String(column[key]);
+    input.addEventListener("change", () => {
+      column[key] = input.value === "" ? null : Number(input.value);
+      column.source = "user";
+    });
+    row.appendChild(input);
   });
-  select.addEventListener("change", () => {
-    state.columns[index][key] = select.value;
-    state.columns[index].source = "user";
-  });
-  cell.appendChild(select);
-  return cell;
+  field.append(label, row);
+  return field;
 }
 
-document.getElementById("bulk-accept").addEventListener("click", () => {
-  state.columns = state.columns.map((column) => ({ ...column, guess: false, source: "user" }));
-  renderSchema();
-});
-document.getElementById("reset-draft").addEventListener("click", () => {
-  state.columns = state.draft.map((column) => ({ ...column }));
-  renderSchema();
-});
-document.getElementById("confirm-columns").addEventListener("click", async () => {
+async function confirmColumns() {
   try {
     await api("/api/lab/uploads/" + state.upload.upload_id + "/schema", {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ columns: state.columns }),
     });
-    state.confirmed = true;
-    await fillTarget();
-    show(4);
+    const suggested = (state.columns || []).find((column) => column.role === "target");
+    state.targetName = (state.agentTarget && state.agentTarget.target_column) || (state.schemaMeta && state.schemaMeta.positive_column) || (suggested && suggested.name) || state.columns[0].name;
+    state.positive = (state.agentTarget && state.agentTarget.positive_class) || (state.schemaMeta && state.schemaMeta.positive_value) || "";
+    await loadValues();
+    renderTarget();
+    show(3);
   } catch (error) {
-    document.getElementById("model-error").textContent = error.message;
-    show(4);
+    $("model-error").textContent = error.message;
+    show(3);
   }
-});
-
-async function fillTarget() {
-  const select = document.getElementById("target");
-  select.innerHTML = "";
-  state.columns.forEach((column) => {
-    const option = document.createElement("option");
-    option.value = column.name;
-    option.textContent = column.name;
-    if (state.schemaMeta && state.schemaMeta.positive_column === column.name) option.selected = true;
-    if (!state.schemaMeta && column.role === "target") option.selected = true;
-    select.appendChild(option);
-  });
-  select.addEventListener("change", loadValues);
-  await loadValues();
-  renderChoices();
 }
 
 async function loadValues() {
-  const column = document.getElementById("target").value;
-  const body = await api("/api/lab/uploads/" + state.upload.upload_id + "/values/" + encodeURIComponent(column));
-  const select = document.getElementById("positive");
-  select.innerHTML = "";
-  (body.values || []).forEach((value) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = value;
-    if (body.suggested_positive === value) option.selected = true;
-    select.appendChild(option);
-  });
-  document.getElementById("binarise-wrap").hidden = !body.continuous;
-  document.getElementById("target-note").textContent = body.suggested_label
-    ? body.suggested_label
-    : body.continuous
-      ? "This column has many values. Set a threshold or pick one positive class."
-      : "";
+  const body = await api("/api/lab/uploads/" + state.upload.upload_id + "/values/" + encodeURIComponent(state.targetName));
+  state.valueChoices = body.values || [];
+  state.continuous = body.continuous;
+  if (!state.positive && body.suggested_positive) state.positive = body.suggested_positive;
+  state.suggestedLabel = body.suggested_label || (state.agentTarget && state.agentTarget.positive_label) || "";
+  $("binarise-wrap").hidden = !body.continuous;
+  $("target-note").textContent = body.continuous
+    ? ((state.agentTarget && state.agentTarget.binarise_note) || "This column has many values. Set a threshold or pick one positive class.")
+    : "";
 }
 
-function renderChoices() {
-  const host = document.getElementById("choices");
-  host.innerHTML = "";
-  const options = [
-    ["A", "My CSV already has my model's scores or decisions."],
-    ["B", "Upload an ONNX or skops model. Pickle and joblib are rejected."],
-    ["C", "Call my model's HTTPS API. The auth header stays in memory for this run."],
-    ["D", RESULT_COPY.reference],
-  ];
-  options.forEach(([id, text]) => {
-    const label = document.createElement("label");
-    label.className = "choice" + (state.choice === id ? " on" : "");
-    const input = document.createElement("input");
-    input.type = "radio";
-    input.name = "model-option";
-    input.value = id;
-    input.checked = state.choice === id;
-    input.dataset.testid = "option-" + id.toLowerCase();
-    input.addEventListener("change", () => {
-      state.choice = id;
-      renderChoices();
-    });
-    const copy = document.createElement("span");
-    copy.textContent = id + ". " + text;
-    label.appendChild(input);
-    label.appendChild(copy);
-    host.appendChild(label);
+function renderTarget() {
+  const card = $("sugg");
+  const label = state.suggestedLabel || (state.agentTarget && state.agentTarget.positive_label) || "";
+  const reason = (state.agentTarget && state.agentTarget.reason) || "The column marked as the target in the confirmed schema.";
+  card.innerHTML = "";
+  const spark = document.createElement("div");
+  spark.className = "spark";
+  spark.style.background = "rgba(45,212,191,.14)";
+  spark.style.color = "var(--tl)";
+  spark.textContent = "✦";
+  const body = document.createElement("div");
+  body.style.flex = "1";
+  const kicker = document.createElement("div");
+  kicker.style.fontSize = "13px";
+  kicker.style.color = "var(--t3)";
+  kicker.textContent = "Agent suggests the target";
+  const line = document.createElement("div");
+  line.style.display = "flex";
+  line.style.alignItems = "baseline";
+  line.style.gap = "14px";
+  line.style.marginTop = "6px";
+  line.style.flexWrap = "wrap";
+  const name = document.createElement("span");
+  name.className = "big";
+  name.dataset.testid = "suggested-target";
+  name.textContent = state.targetName || "—";
+  const mid = document.createElement("span");
+  mid.style.color = "var(--t2)";
+  mid.textContent = "positive outcome";
+  const positive = document.createElement("span");
+  positive.className = "big";
+  positive.style.color = "var(--tl)";
+  positive.dataset.testid = "suggested-positive";
+  const positiveText = [state.positive, label].filter(Boolean).join(" · ");
+  positive.textContent = positiveText || "—";
+  line.append(name, mid, positive);
+  const why = document.createElement("div");
+  why.style.fontSize = "13.5px";
+  why.style.color = "var(--t2)";
+  why.style.marginTop = "8px";
+  why.dataset.testid = "suggested-reason";
+  why.textContent = reason;
+  body.append(kicker, line, why);
+  card.append(spark, body);
+  const actions = document.createElement("div");
+  actions.style.display = "flex";
+  actions.style.gap = "10px";
+  const change = document.createElement("button");
+  change.type = "button";
+  change.className = "btn g";
+  change.textContent = "Change";
+  change.addEventListener("click", () => {
+    state.targetOpen = true;
+    $("target-edit").hidden = false;
+    renderTargetSegs();
   });
-  const extra = document.getElementById("model-extra");
-  extra.innerHTML = "";
-  if (state.choice === "A") extra.appendChild(optionA());
-  if (state.choice === "B") extra.appendChild(optionB());
-  if (state.choice === "C") extra.appendChild(optionC());
-  if (state.choice === "D") extra.appendChild(optionD());
+  const use = document.createElement("button");
+  use.type = "button";
+  use.className = "btn p";
+  use.textContent = "Use this";
+  use.addEventListener("click", () => { state.targetOpen = false; $("target-edit").hidden = true; });
+  actions.append(change, use);
+  card.appendChild(actions);
+  renderTargetSegs();
+  renderOptions();
+}
+
+function renderTargetSegs() {
+  const target = $("target-seg");
+  target.innerHTML = "";
+  (state.columns || []).forEach((column) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = column.name === state.targetName ? "on" : "";
+    button.textContent = column.name;
+    button.addEventListener("click", async () => {
+      state.targetName = column.name;
+      state.positive = "";
+      await loadValues();
+      renderTarget();
+    });
+    target.appendChild(button);
+  });
+  const positive = $("positive-seg");
+  positive.innerHTML = "";
+  (state.valueChoices || []).forEach((value) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = value === state.positive ? "on" : "";
+    button.textContent = value;
+    button.addEventListener("click", () => {
+      state.positive = value;
+      renderTargetSegs();
+    });
+    positive.appendChild(button);
+  });
+}
+
+function renderOptions() {
+  const host = $("opts");
+  host.innerHTML = "";
+  OPTIONS.forEach((option, index) => {
+    const id = option[0];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "card opt" + (state.choice === id ? " on" : "");
+    button.innerHTML = '<span class="radio"></span><span class="l">OPTION ' + id + "</span><h4></h4><p></p>";
+    button.querySelector("h4").textContent = option[1];
+    button.querySelector("p").textContent = option[2];
+    if (option[3]) {
+      const tag = document.createElement("span");
+      tag.className = "chip tl";
+      tag.style.marginTop = "14px";
+      tag.textContent = option[3];
+      button.appendChild(tag);
+    }
+    button.addEventListener("click", () => {
+      state.choice = id;
+      renderOptions();
+      if (id === "D" && !state.preview && !state.training) train();
+    });
+    host.appendChild(button);
+    if (index === 0) button.querySelector("input");
+  });
+  const panel = $("dpanel");
+  panel.innerHTML = "";
+  panel.hidden = false;
+  if (state.choice === "A") panel.appendChild(optionA());
+  else if (state.choice === "B") panel.appendChild(optionB());
+  else if (state.choice === "C") panel.appendChild(optionC());
+  else panel.appendChild(optionD());
 }
 
 function optionA() {
   const wrap = document.createElement("div");
-  const select = document.createElement("select");
-  select.id = "score-column";
-  state.columns.forEach((column) => {
-    const option = document.createElement("option");
-    option.value = column.name;
-    option.textContent = column.name;
-    select.appendChild(option);
+  wrap.innerHTML = '<div style="font-weight:500">Score column already in the file</div>';
+  const names = document.createElement("div");
+  names.className = "seg";
+  names.style.marginTop = "12px";
+  const scores = (state.agentTarget && state.agentTarget.score_columns) || [];
+  const preferred = scores[0] && scores[0].column;
+  (state.columns || []).forEach((column) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = column.name;
+    button.className = (state.scoreColumn || preferred) === column.name ? "on" : "";
+    button.addEventListener("click", () => { state.scoreColumn = column.name; renderOptions(); });
+    names.appendChild(button);
   });
-  const kind = document.createElement("select");
-  kind.id = "value-kind";
-  ["score", "decision"].forEach((value) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = value;
-    kind.appendChild(option);
-  });
-  wrap.append(select, kind);
+  if (!state.scoreColumn && preferred) state.scoreColumn = preferred;
+  wrap.appendChild(names);
   return wrap;
 }
 
@@ -435,49 +836,117 @@ function optionB() {
   const input = document.createElement("input");
   input.type = "file";
   input.id = "model-file";
+  input.className = "in";
   input.accept = ".onnx,.skops";
   return input;
 }
 
 function optionC() {
   const wrap = document.createElement("div");
-  const url = document.createElement("input");
-  url.id = "api-url";
-  url.placeholder = "https://model.example/score";
-  const path = document.createElement("input");
-  path.id = "score-path";
-  path.placeholder = "score";
-  const header = document.createElement("input");
-  header.id = "auth-header";
-  header.placeholder = "Authorization: Bearer …";
-  wrap.append(url, path, header);
+  wrap.className = "row2";
+  [["api-url", "https://model.example/score"], ["score-path", "score"], ["auth-header", "Authorization: Bearer …"]].forEach(([id, placeholder]) => {
+    const input = document.createElement("input");
+    input.className = "in";
+    input.id = id;
+    input.placeholder = placeholder;
+    input.style.marginTop = "8px";
+    wrap.appendChild(input);
+  });
   return wrap;
 }
 
 function optionD() {
   const wrap = document.createElement("div");
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "ghost";
-  button.id = "train";
-  button.dataset.testid = "train";
-  button.textContent = "Train reference models";
-  button.addEventListener("click", train);
-  wrap.appendChild(button);
-  const list = document.createElement("div");
-  list.id = "auc-list";
-  wrap.appendChild(list);
-  const threshold = document.createElement("input");
-  threshold.type = "number";
-  threshold.step = "any";
-  threshold.id = "threshold";
-  threshold.placeholder = "Decision threshold";
-  wrap.appendChild(threshold);
+  wrap.innerHTML = '<div style="display:flex;align-items:center"><div style="font-weight:500">Reference models</div><span class="sp"></span><span class="chip am">Not your production model</span></div><div style="font-size:14px;color:var(--t2);margin-top:6px">Trained on your target with a seeded, stratified train/test split. Pick one to crash-test.</div>';
+  const models = document.createElement("div");
+  models.className = "models";
+  models.id = "auc-list";
+  const names = state.preview || [
+    { id: "gradient_boosting", label: "Gradient-boosted trees" },
+    { id: "logistic", label: "Logistic regression" },
+  ];
+  names.forEach((model) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "mdl" + (state.chosen === model.id ? " on" : "");
+    card.dataset.testid = "choose-" + model.id;
+    const title = document.createElement("div");
+    title.style.fontWeight = "500";
+    title.textContent = model.id === "gradient_boosting" ? "Gradient-boosted trees" : model.id === "logistic" ? "Logistic regression" : model.id;
+    const auc = document.createElement("div");
+    auc.className = "mono";
+    auc.style.fontSize = "13px";
+    auc.style.color = "var(--t3)";
+    auc.style.marginTop = "8px";
+    auc.append("test AUC ");
+    if (state.training || !model.auc_text) {
+      const bone = document.createElement("span");
+      bone.className = "sk";
+      auc.appendChild(bone);
+    } else {
+      auc.append(model.auc_text);
+    }
+    card.append(title, auc);
+    card.addEventListener("click", () => {
+      state.chosen = model.id;
+      state.threshold = model.threshold;
+      renderOptions();
+    });
+    models.appendChild(card);
+  });
+  wrap.appendChild(models);
+  const chosen = (state.preview || []).find((model) => model.id === state.chosen);
+  const slider = document.createElement("div");
+  slider.style.marginTop = "22px";
+  const line = document.createElement("div");
+  line.style.display = "flex";
+  line.style.justifyContent = "space-between";
+  line.style.fontSize = "14px";
+  const rate = chosen ? approvalText(chosen, state.threshold == null ? chosen.threshold : state.threshold) : "";
+  line.innerHTML = "<span>Decision threshold</span><span class=\"mono\" style=\"color:var(--t3)\"></span>";
+  line.querySelector("span.mono").textContent = rate || "set after training · matches the observed approval rate";
+  const input = document.createElement("input");
+  input.type = "range";
+  input.id = "threshold";
+  input.style.marginTop = "12px";
+  input.disabled = !chosen;
+  if (chosen && chosen.score_grid) {
+    const grid = chosen.score_grid;
+    input.min = String(Math.min(...grid));
+    input.max = String(Math.max(...grid));
+    input.step = "any";
+    input.value = String(state.threshold == null ? chosen.threshold : state.threshold);
+    input.addEventListener("input", () => {
+      state.threshold = Number(input.value);
+      line.querySelector("span.mono").textContent = approvalText(chosen, state.threshold);
+    });
+  }
+  slider.append(line, input);
+  wrap.appendChild(slider);
+  const trainButton = document.createElement("button");
+  trainButton.type = "button";
+  trainButton.className = "btn g";
+  trainButton.id = "train";
+  trainButton.dataset.testid = "train";
+  trainButton.style.marginTop = "16px";
+  trainButton.textContent = state.training ? "Training…" : "Train reference models";
+  trainButton.disabled = state.training;
+  trainButton.addEventListener("click", train);
+  wrap.appendChild(trainButton);
   return wrap;
 }
 
+function approvalText(model, threshold) {
+  const grid = model.score_grid || [];
+  if (!grid.length || threshold == null) return "";
+  const above = grid.filter((value) => value >= threshold).length / grid.length;
+  return "threshold " + Number(threshold).toFixed(3) + " · approval " + percentText(above);
+}
+
 async function train() {
-  document.getElementById("model-error").textContent = "";
+  state.training = true;
+  $("model-error").textContent = "";
+  renderOptions();
   try {
     const body = await api("/api/lab/uploads/" + state.upload.upload_id + "/model/train", {
       method: "POST",
@@ -485,80 +954,64 @@ async function train() {
       body: JSON.stringify(targetPayload()),
     });
     state.preview = body.models;
-    const list = document.getElementById("auc-list");
-    list.innerHTML = "";
-    body.models.forEach((model) => {
-      const label = document.createElement("label");
-      label.className = "choice";
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = "reference-model";
-      input.value = model.id;
-      input.dataset.testid = "choose-" + model.id;
-      input.addEventListener("change", () => {
-        state.chosen = model.id;
-        const threshold = document.getElementById("threshold");
-        if (threshold) threshold.value = model.threshold == null ? "" : Number(model.threshold).toFixed(6);
-      });
-      const text = document.createElement("span");
-      text.textContent = model.id + " · " + RESULT_COPY.reference + " · AUC " + model.auc_text;
-      label.append(input, text);
-      list.appendChild(label);
-    });
+    if (!state.chosen && body.models[0]) {
+      state.chosen = body.models[0].id;
+      state.threshold = body.models[0].threshold;
+    }
   } catch (error) {
-    document.getElementById("model-error").textContent = error.message;
+    $("model-error").textContent = error.message;
+  } finally {
+    state.training = false;
+    if (state.step === 3) renderOptions();
   }
 }
 
 function targetPayload() {
-  const continuous = !document.getElementById("binarise-wrap").hidden;
   const payload = {
-    target: document.getElementById("target").value,
-    positive: document.getElementById("positive").value || null,
+    target: state.targetName,
+    positive: state.positive || null,
     seed: state.meta ? state.meta.default_seed : undefined,
   };
-  if (continuous && document.getElementById("binarise").value !== "") {
-    payload.binarise = { threshold: Number(document.getElementById("binarise").value), positive_above: true };
+  const box = $("binarise");
+  if (state.continuous && box && box.value !== "") {
+    payload.binarise = { threshold: Number(box.value), positive_above: true };
     payload.positive = null;
   }
   return payload;
 }
 
-document.getElementById("confirm-model").addEventListener("click", confirmModel);
-
 async function confirmModel() {
-  document.getElementById("model-error").textContent = "";
+  $("model-error").textContent = "";
   try {
     if (state.choice === "B") {
-      const file = document.getElementById("model-file").files[0];
+      const file = $("model-file").files[0];
       if (!file) throw new Error("Choose an ONNX or skops file.");
       const form = new FormData();
       form.set("file", file);
       await api("/api/lab/uploads/" + state.upload.upload_id + "/model/file", { method: "POST", body: form });
     }
     if (state.choice === "D" && !state.chosen) throw new Error("Pick a reference model.");
-    const thresholdInput = document.getElementById("threshold");
-    const thresholdRaw = thresholdInput ? thresholdInput.value : "";
+    const chosen = (state.preview || []).find((model) => model.id === state.chosen);
     const payload = {
       ...targetPayload(),
-      kind: { A: "column", B: state.modelKind || "onnx", C: "api", D: "reference" }[state.choice],
+      kind: { A: "column", B: "onnx", C: "api", D: "reference" }[state.choice],
       chosen: state.chosen,
-      threshold: thresholdRaw === "" ? null : Number(thresholdRaw),
+      threshold: state.threshold == null && chosen ? chosen.threshold : state.threshold,
     };
     if (state.choice === "A") {
-      payload.column = document.getElementById("score-column").value;
-      payload.value_kind = document.getElementById("value-kind").value;
-      payload.positive_decision = document.getElementById("positive").value;
+      payload.column = state.scoreColumn || (state.columns[0] && state.columns[0].name);
+      payload.value_kind = "score";
+      payload.positive_decision = state.positive;
       payload.kind = "column";
     }
     if (state.choice === "B") {
-      const name = (document.getElementById("model-file").files[0].name || "").toLowerCase();
+      const name = ($("model-file").files[0].name || "").toLowerCase();
       payload.kind = name.endsWith(".skops") ? "skops" : "onnx";
     }
     if (state.choice === "C") {
-      payload.url = document.getElementById("api-url").value;
-      payload.score_path = document.getElementById("score-path").value || "score";
-      payload.auth_header = document.getElementById("auth-header").value || null;
+      payload.url = $("api-url").value;
+      payload.score_path = $("score-path").value || "score";
+      payload.auth_header = $("auth-header").value || null;
     }
     await api("/api/lab/uploads/" + state.upload.upload_id + "/model", {
       method: "PUT",
@@ -568,69 +1021,130 @@ async function confirmModel() {
     state.modelReady = true;
     await loadHypotheses();
   } catch (error) {
-    document.getElementById("model-error").textContent = error.message;
+    $("model-error").textContent = error.message;
   }
 }
 
 async function loadHypotheses() {
-  show(5);
-  document.getElementById("hypothesis-skeleton").hidden = false;
+  show(4);
+  $("hypothesis-skeleton").hidden = false;
   try {
     const body = await api("/api/lab/uploads/" + state.upload.upload_id + "/hypotheses", { method: "POST" });
-    state.hypotheses = body.hypotheses;
+    let hypotheses = body.hypotheses;
+    if (state.agentStatus === "connected") {
+      try {
+        const payload = { file_name: state.upload.filename, columns: agentColumns(state.columns), model: { kind: state.choice } };
+        const planned = await agentTask("planner", payload);
+        rememberAgent(planned, "planner");
+        const critiqued = await agentTask("critic", { ...payload, hypotheses: planned.data.hypotheses });
+        rememberAgent(critiqued, "critic");
+        hypotheses = critiqued.data.hypotheses.map((item) => ({ ...item, enabled: true, source: "planner" }));
+        const recipes = await agentTask("recipe", payload);
+        rememberAgent(recipes, "recipe");
+        state.recipes = recipes.data.recipes;
+        state.agentSummary = "Planner and critic reviewed the hypotheses.";
+      } catch (error) {
+        state.log.push({ agent: true, text: "agent " + error.message + " · using the heuristic hypotheses" });
+      }
+    }
+    state.hypotheses = hypotheses;
     renderHypotheses();
   } catch (error) {
-    document.getElementById("model-error").textContent = error.message;
+    $("model-error").textContent = error.message;
   } finally {
-    document.getElementById("hypothesis-skeleton").hidden = true;
+    $("hypothesis-skeleton").hidden = true;
   }
 }
 
 function renderHypotheses() {
-  const host = document.getElementById("hypotheses");
-  host.innerHTML = "";
-  state.hypotheses.forEach((item, index) => {
+  const items = state.hypotheses || [];
+  const fams = $("fams");
+  fams.innerHTML = "";
+  const filters = [["all", "All", ""], ...FAMILIES];
+  filters.forEach(([id, label, tone]) => {
+    const count = id === "all" ? items.length : items.filter((item) => item.family === id).length;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip " + tone + (state.family === id ? " on" : "");
+    chip.textContent = label + " · " + count;
+    chip.addEventListener("click", () => { state.family = id; renderHypotheses(); });
+    fams.appendChild(chip);
+  });
+  const spacer = document.createElement("span");
+  spacer.className = "sp";
+  fams.appendChild(spacer);
+  const mark = document.createElement("span");
+  mark.className = "chip";
+  mark.textContent = "✦ Planner + critic";
+  fams.appendChild(mark);
+  const grid = $("hgrid");
+  grid.innerHTML = "";
+  items.forEach((item, index) => {
+    if (state.family !== "all" && item.family !== state.family) return;
+    const tone = (FAMILIES.find((family) => family[0] === item.family) || ["", item.family, ""])[2];
+    const label = (FAMILIES.find((family) => family[0] === item.family) || ["", item.family])[1];
     const card = document.createElement("article");
-    card.className = "hypo";
-    const toggle = document.createElement("input");
-    toggle.type = "checkbox";
-    toggle.checked = item.enabled !== false;
+    card.className = "card hy" + (item.enabled === false ? " off" : "");
+    const head = document.createElement("div");
+    head.className = "hd";
+    head.innerHTML = '<span class="chip ' + tone + '"></span><span class="mono" style="font-size:12px;color:var(--t3)">H' + (index + 1) + '</span><span class="sp"></span>';
+    head.querySelector(".chip").textContent = label;
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "tog" + (item.enabled === false ? "" : " on");
+    toggle.setAttribute("aria-label", "Toggle hypothesis");
     toggle.disabled = String(item.id || "").startsWith("base_");
-    toggle.addEventListener("change", () => { state.hypotheses[index].enabled = toggle.checked; });
-    const title = document.createElement("input");
-    title.type = "text";
-    title.value = item.statement || "";
-    title.addEventListener("change", () => { state.hypotheses[index].statement = title.value; });
-    const why = document.createElement("p");
-    why.className = "muted";
-    why.textContent = (item.family || "") + " · " + (item.why || "");
-    card.append(toggle, title, why);
-    host.appendChild(card);
+    toggle.addEventListener("click", () => {
+      item.enabled = item.enabled === false;
+      renderHypotheses();
+    });
+    head.appendChild(toggle);
+    const statement = document.createElement("p");
+    statement.className = "statement";
+    statement.contentEditable = "true";
+    statement.textContent = item.statement || "";
+    statement.addEventListener("blur", () => { item.statement = statement.textContent; });
+    const why = document.createElement("div");
+    why.className = "why2";
+    why.textContent = item.why || "";
+    const foot = document.createElement("div");
+    foot.className = "ft cols";
+    (item.columns || []).forEach((name) => {
+      const chip = document.createElement("i");
+      chip.textContent = name;
+      foot.appendChild(chip);
+    });
+    card.append(head, statement, why, foot);
+    grid.appendChild(card);
   });
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "add";
+  add.id = "add-hyp";
+  add.textContent = "+ Write your own hypothesis";
+  add.addEventListener("click", () => {
+    state.hypotheses.push({
+      id: "user_" + String(state.hypotheses.length + 1),
+      statement: "A column the user names changes the decision.",
+      family: "data_checks",
+      columns: [],
+      why: "Added by the user.",
+      test: "data_checks",
+      parameters: { claim: "data", column: "", focus: "" },
+      enabled: true,
+      source: "user",
+    });
+    renderHypotheses();
+  });
+  grid.appendChild(add);
+  renderPrimary();
 }
-
-document.getElementById("add-hyp").addEventListener("click", () => {
-  state.hypotheses.push({
-    id: "user_" + String(state.hypotheses.length + 1),
-    statement: "A column the user names changes the decision.",
-    family: "data_checks",
-    columns: [],
-    why: "Added by the user.",
-    test: "data_checks",
-    parameters: { claim: "data" },
-    enabled: true,
-    source: "user",
-  });
-  renderHypotheses();
-});
-
-document.getElementById("run").addEventListener("click", startRun);
 
 async function startRun() {
   await api("/api/lab/uploads/" + state.upload.upload_id + "/hypotheses", {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ hypotheses: state.hypotheses }),
+    body: JSON.stringify({ hypotheses: state.hypotheses, recipes: state.recipes }),
   });
   const body = await api("/api/lab/runs", {
     method: "POST",
@@ -638,180 +1152,295 @@ async function startRun() {
     body: JSON.stringify({ upload_id: state.upload.upload_id, seed: state.meta.default_seed }),
   });
   state.job = body.job_id;
-  show(6);
+  state.log.push({ agent: false, text: "profile locked · " + state.upload.n_columns + " columns" });
+  show(5);
+  renderRun({ families: {}, status: "running" });
   poll();
+}
+
+function rememberAgent(result, task) {
+  const usage = result.usage || {};
+  state.log.push({
+    agent: true,
+    text: task + " · " + (result.model || "model") + " · " + (usage.input_tokens || 0) + " in / " + (usage.output_tokens || 0) + " out · " + (usage.latency_ms || 0) + " ms",
+  });
 }
 
 async function poll() {
   const body = await api("/api/lab/runs/" + state.job);
-  const host = document.getElementById("progress");
-  host.innerHTML = "";
-  Object.entries(body.families || {}).forEach(([name, status]) => {
-    const row = document.createElement("p");
-    row.textContent = name + " · " + status;
-    host.appendChild(row);
-  });
-  document.getElementById("eta").textContent = body.eta_seconds == null ? "" : "About " + body.eta_seconds + " seconds left";
+  renderRun(body);
   if (body.status === "done") {
     state.results = body.results;
+    await fillReport(state.results);
     renderReport();
-    show(7);
+    show(6);
     return;
   }
   if (body.status === "error" || body.status === "cancelled") {
-    document.getElementById("eta").textContent = body.error || body.status;
+    $("run-error").textContent = body.error || body.status;
     return;
   }
   setTimeout(poll, 800);
 }
 
-document.getElementById("cancel").addEventListener("click", () => {
-  if (state.job) api("/api/lab/runs/" + state.job + "/cancel", { method: "POST" });
-});
+function renderRun(body) {
+  const host = $("runs");
+  host.innerHTML = "";
+  const families = body.families || {};
+  const names = Object.keys(families);
+  const present = names.length ? names : FAMILIES.map((item) => item[0]);
+  const order = FAMILIES.map((item) => item[0]);
+  [...order.filter((name) => present.includes(name)), ...present.filter((name) => !order.includes(name))].forEach((name) => {
+    const status = families[name] || "pending";
+    const tone = (FAMILIES.find((item) => item[0] === name) || ["", name, ""])[2];
+    const label = (FAMILIES.find((item) => item[0] === name) || ["", name])[1];
+    const card = document.createElement("div");
+    card.className = "card rn";
+    const width = status === "done" ? 1 : status === "running" ? 0.45 : 0.08;
+    card.innerHTML = '<div style="display:flex;align-items:center"><span class="chip ' + tone + '"></span><span class="sp"></span><span class="mono" style="font-size:12.5px;color:var(--t3)"></span></div><div class="pb"><i style="transform:scaleX(' + width + ')"></i></div>';
+    card.querySelector(".chip").textContent = label;
+    card.querySelector(".mono").textContent = status;
+    host.appendChild(card);
+  });
+  const seed = state.meta ? state.meta.default_seed : "";
+  const runId = (body.results && body.results.run_id) || body.run_id || "pending";
+  $("run-meta").textContent = "run " + runId + " · seed " + seed;
+  const log = $("log");
+  log.innerHTML = "";
+  state.log.forEach((line) => {
+    const row = document.createElement("div");
+    if (line.agent) row.innerHTML = "<b>agent</b> ";
+    else row.innerHTML = "<em>— engine</em> ";
+    row.append(line.text);
+    log.appendChild(row);
+  });
+  Object.entries(families).forEach(([name, status]) => {
+    const row = document.createElement("div");
+    row.innerHTML = "<em>— engine</em> ";
+    row.append(name + " · " + status);
+    log.appendChild(row);
+  });
+}
+
+async function fillReport(results) {
+  if (state.agentStatus !== "connected") return;
+  try {
+    const reply = await agentTask("reporter", {
+      file_name: state.upload.filename,
+      placeholders: [
+        "families.gameability.flip_rate_text",
+        "families.gameability.ci_text",
+        "families.invariance.max_change_rate_text",
+        "families.invariance.ci_text",
+        "families.group_fairness.worst_ratio_text",
+        "families.calibration.ece_text",
+        "families.proxy.max_auc_text",
+      ],
+    });
+    rememberAgent(reply, "reporter");
+    const filled = {};
+    Object.entries(reply.data || {}).forEach(([key, text]) => {
+      const next = fillTemplate(text, results);
+      if (next) filled[key] = next;
+    });
+    if (Object.keys(filled).length) results.sections = { ...results.sections, ...filled };
+  } catch (error) {
+    state.log.push({ agent: true, text: "reporter " + error.message });
+  }
+}
+
+function chip(host, text, tone) {
+  const node = document.createElement("span");
+  node.className = "chip" + (tone ? " " + tone : "");
+  node.textContent = text;
+  host.appendChild(node);
+  return node;
+}
 
 function renderReport() {
-  const results = state.results;
-  const cards = document.getElementById("verdicts");
+  const results = state.results || {};
+  const chips = $("hero-chips");
+  chips.innerHTML = "";
+  chip(chips, state.upload.filename, "");
+  chip(chips, results.model && results.model.label ? results.model.label : "model", "am");
+  chip(chips, [results.run_id, state.meta && state.meta.default_seed, state.meta && state.meta.engine_version].filter(Boolean).join(" · "), "");
+  const spacer = document.createElement("span");
+  spacer.className = "sp";
+  chips.appendChild(spacer);
+  [["report.pdf", "Download PDF", "g"], ["results.json", "results.json", "p"]].forEach(([file, label, kind]) => {
+    const link = document.createElement("a");
+    link.className = "btn " + kind;
+    link.href = "/api/lab/runs/" + results.run_id + "/" + file;
+    link.textContent = label;
+    if (file === "results.json") link.dataset.testid = "download-json";
+    chips.appendChild(link);
+  });
+  const cards = $("verdicts");
   cards.innerHTML = "";
-  (results.verdicts || []).forEach((card) => {
+  const wanted = [
+    ["gameability", "Gameability", "pk"],
+    ["invariance", "Invariance", "bl"],
+    ["group_fairness", "Group fairness", "tl"],
+    ["calibration", "Calibration", "am"],
+  ];
+  wanted.forEach(([id, label, tone]) => {
+    const card = (results.verdicts || []).find((item) => item.id === id) || calibrationCard(results, id);
     const node = document.createElement("article");
-    node.className = "card";
-    const badge = document.createElement("span");
-    badge.className = "badge " + (card.badge || "not_computed");
-    badge.textContent = card.badge || RESULT_COPY.notComputed;
-    const value = document.createElement("b");
-    value.textContent = card.display || RESULT_COPY.notComputed;
-    const meaning = document.createElement("p");
-    meaning.textContent = card.meaning || "";
-    const ci = document.createElement("p");
-    ci.className = "muted";
-    ci.dataset.testid = "ci";
-    ci.textContent = (card.ci_text || RESULT_COPY.notComputed) + " · " + (card.threshold_text || "");
-    if (card.reason && card.badge === "not_computed") {
-      const reason = document.createElement("p");
-      reason.textContent = card.reason;
-      node.append(badge, value, meaning, ci, reason);
-    } else {
-      node.append(badge, value, meaning, ci);
-    }
+    node.className = "vc";
+    node.innerHTML = '<span class="chip ' + tone + '"></span><div class="n"></div><div class="q"></div><p class="mono" data-testid="ci" style="color:var(--t3);margin-top:10px;font-size:12px"></p>';
+    node.querySelector(".chip").textContent = label;
+    node.querySelector(".n").textContent = (card && card.display) || "not computed";
+    node.querySelector(".q").textContent = (card && card.meaning) || "";
+    const ci = node.querySelector("[data-testid=ci]");
+    ci.textContent = (card && card.ci_text) || "not computed";
+    const badge = document.createElement("div");
+    const badgeId = (card && card.badge) || "not_computed";
+    badge.className = "badge " + badgeId;
+    badge.textContent = String(badgeId).replaceAll("_", " ");
+    node.appendChild(badge);
     cards.appendChild(node);
   });
-  const sections = document.getElementById("sections");
-  sections.innerHTML = "";
-  Object.entries(results.sections || {}).forEach(([name, text]) => {
-    const block = document.createElement("section");
-    const title = document.createElement("h2");
-    title.textContent = name;
-    const copy = document.createElement("p");
-    copy.textContent = text;
-    block.append(title, copy);
-    const family = (results.families || {})[name];
-    if (family) {
-      const chart = familyChart(name, family);
-      if (chart) block.appendChild(chart);
-      if (family.examples) block.appendChild(exampleList(family.examples));
-      if (family.columns) {
-        family.columns.forEach((column) => {
-          if (column.examples) block.appendChild(exampleList(column.examples));
-        });
-      }
-    }
-    sections.appendChild(block);
-  });
-  const table = document.createElement("table");
-  (results.hypotheses || []).forEach((item) => {
-    const row = document.createElement("tr");
-    [item.id, item.verdict, item.statistic_text, item.ci_text, item.statement_result].forEach((value) => {
-      const cell = document.createElement("td");
-      cell.textContent = value == null ? RESULT_COPY.notComputed : String(value);
-      row.appendChild(cell);
+  const toc = $("toc");
+  toc.innerHTML = "";
+    const sections = Object.keys(results.sections || {});
+  const order = ["gameability", "invariance", "group_fairness", "calibration", "proxy", "data_checks"];
+  const names = sections.length
+    ? [...order.filter((name) => sections.includes(name)), ...sections.filter((name) => !order.includes(name))]
+    : wanted.map((item) => item[0]);
+  names.forEach((name) => {
+    const link = document.createElement("a");
+    link.href = "#6";
+    link.className = state.section === name ? "on" : "";
+    link.textContent = name.replaceAll("_", " ");
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      state.section = name;
+      renderReport();
     });
-    table.appendChild(row);
+    toc.appendChild(link);
   });
-  const hyp = document.getElementById("hyp-table");
-  hyp.innerHTML = "";
-  hyp.appendChild(table);
-  const limits = document.getElementById("limits");
-  limits.innerHTML = "";
+  renderSection();
+}
+
+function calibrationCard(results, id) {
+  if (id !== "calibration") return null;
+  const family = (results.families || {}).calibration || {};
+  return {
+    display: family.ece_text || "not computed",
+    meaning: "Largest calibration gap between groups (ECE)",
+    ci_text: family.ci_text || "not computed",
+    badge: "not_computed",
+  };
+}
+
+function renderSection() {
+  const results = state.results || {};
+  const name = state.section;
+  const host = $("section");
+  host.innerHTML = "";
+  const title = document.createElement("div");
+  title.className = "eb";
+  title.textContent = name.replaceAll("_", " ");
+  const text = document.createElement("div");
+  text.style.fontSize = "18px";
+  text.style.lineHeight = "1.45";
+  text.style.marginTop = "10px";
+  text.textContent = (results.sections || {})[name] || "";
+  host.append(title, text);
+  const family = (results.families || {})[name];
+  if (family) {
+    const chart = familyChart(name, family);
+    if (chart) host.appendChild(chart);
+    const examples = collectExamples(family);
+    if (examples.length) {
+      const heading = document.createElement("div");
+      heading.style.fontWeight = "500";
+      heading.style.marginTop = "24px";
+      heading.textContent = "Example records, before → after";
+      host.appendChild(heading);
+      host.appendChild(exampleList(examples));
+    }
+  }
+  const limits = document.createElement("div");
+  limits.className = "limit";
+  const strong = document.createElement("b");
+  strong.textContent = "Limitations";
+  limits.appendChild(strong);
   (results.limitations || []).forEach((item) => {
-    const line = document.createElement("li");
-    line.textContent = item.message;
-    limits.appendChild(line);
+    limits.append(" · " + item.message);
   });
-  const id = results.run_id;
-  document.getElementById("dl-html").href = "/api/lab/runs/" + id + "/report.html";
-  document.getElementById("dl-pdf").href = "/api/lab/runs/" + id + "/report.pdf";
-  document.getElementById("dl-json").href = "/api/lab/runs/" + id + "/results.json";
-  document.getElementById("dl-repro").href = "/api/lab/runs/" + id + "/repro.zip";
+  host.appendChild(limits);
 }
 
 function familyChart(name, family) {
   const rows = [];
-  if (name === "gameability" && typeof family.flip_rate === "number") {
-    rows.push(["flip rate", family.flip_rate, family.flip_rate_text]);
-  }
+  if (name === "gameability" && typeof family.flip_rate === "number") rows.push(["flip rate", family.flip_rate, family.flip_rate_text]);
   (family.columns || []).forEach((column) => {
-    if (typeof column.change_rate === "number") {
-      rows.push([column.column, column.change_rate, column.change_rate_text]);
-    }
+    if (typeof column.change_rate === "number") rows.push([column.column, column.change_rate, column.change_rate_text]);
     (column.groups || []).forEach((group) => {
       if (group.ranked === false || typeof group.approval_rate !== "number") return;
       rows.push([column.column + " · " + group.group, group.approval_rate, group.approval_rate_text]);
     });
-    if (typeof column.auc === "number") {
-      rows.push([column.column, column.auc, column.auc_text]);
-    }
+    if (typeof column.auc === "number") rows.push([column.column, column.auc, column.auc_text]);
   });
+  if (typeof family.ece === "number") rows.push(["ECE", family.ece, family.ece_text]);
   if (!rows.length) return null;
   const wrap = document.createElement("div");
   wrap.className = "chart";
   rows.slice(0, 12).forEach(([label, rate, text]) => {
     const row = document.createElement("div");
     row.className = "bar-row";
-    const name = document.createElement("span");
-    name.textContent = label;
+    const nameEl = document.createElement("span");
+    nameEl.textContent = label;
     const track = document.createElement("span");
-    track.className = "bar";
+    track.className = "track";
     const fill = document.createElement("i");
-    const clamped = Math.max(0, Math.min(1, rate));
-    fill.style.transform = "scaleX(" + clamped + ")";
+    fill.style.transform = "scaleX(" + Math.max(0, Math.min(1, rate)) + ")";
     track.appendChild(fill);
     const value = document.createElement("span");
+    value.className = "mono";
     value.textContent = text || "";
-    row.append(name, track, value);
+    row.append(nameEl, track, value);
     wrap.appendChild(row);
   });
   return wrap;
+}
+
+function collectExamples(family) {
+  const found = [];
+  (family.examples || []).forEach((item) => found.push(item));
+  (family.columns || []).forEach((column) => (column.examples || []).forEach((item) => found.push(item)));
+  return found.slice(0, 3);
 }
 
 function exampleList(examples) {
   const wrap = document.createElement("div");
-  wrap.className = "examples";
-  examples.slice(0, 3).forEach((example) => {
+  examples.forEach((example) => {
     const row = document.createElement("div");
     row.className = "example";
-    row.textContent = exampleLine(example);
+    const before = example.before;
+    const after = example.after;
+    if (before && typeof before === "object" && !Array.isArray(before)) {
+      Object.keys(before).forEach((key, index) => {
+        if (index) row.append(" · ");
+        const changed = !after || String(after[key]) !== String(before[key]);
+        const node = document.createElement("span");
+        if (changed) node.className = "hl";
+        node.textContent = key + " " + before[key] + " → " + (after && after[key] != null ? after[key] : "");
+        row.appendChild(node);
+      });
+    } else {
+      row.textContent = String(before == null ? "not computed" : before) + " → " + (after == null ? "" : String(after));
+    }
     wrap.appendChild(row);
   });
   return wrap;
 }
 
-function exampleLine(example) {
-  const before = example.before;
-  const after = example.after;
-  if (before && typeof before === "object" && !Array.isArray(before)) {
-    const keys = Object.keys(before);
-    if (!keys.length) return RESULT_COPY.notComputed;
-    return keys.map((key) => key + " " + before[key] + " → " + (after && after[key] != null ? after[key] : "")).join(" · ");
-  }
-  if (before == null) return RESULT_COPY.notComputed;
-  return String(before) + " → " + (after == null ? "" : String(after));
+function download(file) {
+  const link = document.querySelector('#hero-chips a[href$="' + file + '"]');
+  if (link) link.click();
 }
-
-document.getElementById("save-run").addEventListener("click", async () => {
-  await api("/api/lab/uploads/" + state.upload.upload_id + "/save", { method: "POST" });
-  document.getElementById("eta").textContent = RESULT_COPY.saved;
-});
 
 document.querySelectorAll("[data-delete]").forEach((button) => {
   button.addEventListener("click", async () => {
@@ -819,16 +1448,29 @@ document.querySelectorAll("[data-delete]").forEach((button) => {
     await api("/api/lab/uploads/" + state.upload.upload_id, { method: "DELETE" });
     state.upload = null;
     state.results = null;
-    show(1);
-    document.getElementById("upload-error").textContent = RESULT_COPY.deleted;
+    state.columns = null;
+    show(0);
+    $("upload-error").textContent = "Deleted.";
   });
 });
 
 api("/api/lab/meta").then((meta) => {
   state.meta = meta;
-  document.getElementById("meta-line").textContent = meta.engine_version + " · " + meta.llm;
+  $("meta-line").textContent = "engine " + meta.engine_version + " · seed shown per run";
 }).catch(() => {
-  document.getElementById("meta-line").textContent = RESULT_COPY.notComputed;
+  $("meta-line").textContent = "engine";
 });
 
-show(1);
+agentHealth().then((health) => {
+  state.agentStatus = health.status === "connected" ? "connected" : "off";
+  $("agent-state").textContent = state.agentStatus;
+  $("agent-dot").classList.toggle("off", state.agentStatus !== "connected");
+}).catch(() => {
+  state.agentStatus = "off";
+  $("agent-state").textContent = "off";
+});
+
+const initial = Number((location.hash || "").replace("#", ""));
+show(Number.isFinite(initial) ? initial : 0);
+renderRail();
+window.__janus = { state, show, renderProfile, renderSchema, renderTarget, renderHypotheses, renderRun, renderReport };

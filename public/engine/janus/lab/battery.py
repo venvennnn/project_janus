@@ -96,7 +96,8 @@ def run_battery(
     finish("invariance")
 
     step("gameability")
-    recipes = propose_recipes(columns)
+    supplied = [item for item in (config.get("recipes") or []) if isinstance(item, dict) and item.get("columns")]
+    recipes = supplied[:8] or propose_recipes(columns)
     try:
         families["gameability"] = run_gameability(
             frame,
